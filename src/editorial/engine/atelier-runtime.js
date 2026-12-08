@@ -238,13 +238,138 @@
       );
     }
 
-    // Smooth exit when not the final chapter
-    if (chapterIndex < totalChapters && trans > 0 && dur > trans * 2) {
+    // Smooth exit when followed by another chapter or the branded outro
+    var exitDur = payload.hasOutro && chapterIndex === totalChapters
+      ? Number(payload.outroTransitionSec || 0.35)
+      : trans;
+    if ((chapterIndex < totalChapters || payload.hasOutro) && exitDur > 0 && dur > exitDur * 2) {
       tl.to(
         stage,
-        { opacity: 0, scale: 1.02, duration: trans, ease: "power2.in" },
-        dur - trans
+        { opacity: 0, scale: 1.02, duration: exitDur, ease: "power2.in" },
+        dur - exitDur
       );
+    }
+
+    rootEl.appendChild(stage);
+    return tl;
+  }
+
+  function hexToRgba(hex, alpha) {
+    var clean = String(hex || "#38BDF8").replace("#", "");
+    if (clean.length === 3) {
+      clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+    }
+    var n = parseInt(clean.slice(0, 6), 16);
+    if (isNaN(n)) return "rgba(56, 189, 248, " + alpha + ")";
+    return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + alpha + ")";
+  }
+
+  function mountOutro(rootEl, payload) {
+    var aspect = payload.aspect || "9:16";
+    var accent = payload.accentColor || "#38BDF8";
+    var dur = Number(payload.durationSec || 2.4);
+    var trans = Number(payload.transitionSec || 0.35);
+
+    var stage = document.createElement("div");
+    stage.className = "kl-outro-stage";
+    stage.setAttribute("data-aspect", aspect);
+    stage.style.setProperty("--kl-accent", accent);
+    stage.style.setProperty("--kl-accent-soft", hexToRgba(accent, 0.32));
+
+    var halo = document.createElement("div");
+    halo.className = "kl-outro-halo";
+    stage.appendChild(halo);
+
+    var border = document.createElement("div");
+    border.className = "kl-outro-border";
+    stage.appendChild(border);
+
+    var card = document.createElement("div");
+    card.className = "kl-outro-card";
+
+    var emblem = document.createElement("div");
+    emblem.className = "kl-outro-emblem";
+    var ringOuter = document.createElement("div");
+    ringOuter.className = "kl-outro-ring-outer";
+    var ringInner = document.createElement("div");
+    ringInner.className = "kl-outro-ring-inner";
+    var orbit = document.createElement("div");
+    orbit.className = "kl-outro-orbit";
+    var dot = document.createElement("div");
+    dot.className = "kl-outro-dot";
+    orbit.appendChild(dot);
+    var core = document.createElement("div");
+    core.className = "kl-outro-core";
+    emblem.appendChild(ringOuter);
+    emblem.appendChild(ringInner);
+    emblem.appendChild(orbit);
+    emblem.appendChild(core);
+
+    var eyebrow = document.createElement("div");
+    eyebrow.className = "kl-outro-eyebrow";
+    eyebrow.textContent = payload.eyebrow || "SIMULATED IN CODE · 60 FPS";
+
+    var brand = document.createElement("div");
+    brand.className = "kl-outro-brand";
+    brand.textContent = "KINETIC LOOPS";
+
+    var handle = document.createElement("div");
+    handle.className = "kl-outro-handle";
+    handle.textContent = "@KineticLoops";
+
+    var divider = document.createElement("div");
+    divider.className = "kl-outro-divider";
+
+    var cta = document.createElement("div");
+    cta.className = "kl-outro-cta";
+    cta.textContent =
+      payload.ctaText ||
+      (aspect === "9:16" ? "FOLLOW FOR MORE SIMULATIONS" : "SUBSCRIBE FOR MORE SIMULATIONS");
+
+    card.appendChild(emblem);
+    card.appendChild(eyebrow);
+    card.appendChild(brand);
+    card.appendChild(handle);
+    card.appendChild(divider);
+    card.appendChild(cta);
+    stage.appendChild(card);
+
+    var tl = window.gsap.timeline({ paused: true });
+
+    tl.fromTo(stage, { opacity: 0 }, { opacity: 1, duration: trans, ease: "power2.out" }, 0);
+    tl.fromTo(
+      halo,
+      { scale: 0.72, opacity: 0.25 },
+      { scale: 1.08, opacity: 1, duration: dur, ease: "sine.inOut" },
+      0
+    );
+    tl.fromTo(
+      card,
+      { opacity: 0, y: 26, scale: 0.94 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.48, ease: "power3.out" },
+      0.08
+    );
+    tl.fromTo(
+      emblem,
+      { scale: 0.7, opacity: 0 },
+      { scale: 1, opacity: 1, duration: 0.52, ease: "back.out(1.4)" },
+      0.12
+    );
+    tl.fromTo(
+      orbit,
+      { rotation: -35 },
+      { rotation: 325, duration: dur, ease: "none" },
+      0
+    );
+    tl.fromTo(
+      cta,
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" },
+      0.34
+    );
+
+    if (dur > 0.7) {
+      tl.to(stage, { opacity: 0, duration: 0.28, ease: "power2.in" }, dur - 0.28);
     }
 
     rootEl.appendChild(stage);
@@ -253,5 +378,6 @@
 
   window.KineticAtelier = {
     mountChapter: mountChapter,
+    mountOutro: mountOutro,
   };
 })();

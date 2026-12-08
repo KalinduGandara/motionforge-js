@@ -23,7 +23,7 @@ export const RenderConfigSchema = z.object({
   fps: z.number().int().min(15).max(120).default(60),
   tickRate: z.number().int().min(60).max(480).default(120),
   maxDurationSec: z.number().positive().max(180).default(32),
-  postClimaxHoldSec: z.number().min(0).max(1.0).default(0.32),
+  postClimaxHoldSec: z.number().min(0).max(5.0).default(2.0),
   seed: z.number().int().default(42),
   supersample: z.number().min(1).max(2).default(1),
   msaa: z.number().int().min(0).max(8).default(4),
