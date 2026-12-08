@@ -3,15 +3,19 @@ import { ChaosPendulumsScene } from "./chaos-pendulums.js";
 import { CoffeeCausticScene } from "./coffee-caustic.js";
 import { EllipseFocusScene } from "./ellipse-focus.js";
 import { EscapeRingsScene } from "./escape-rings.js";
+import { ExponentialBossScene } from "./exponential-boss.js";
 import { GaltonBoardScene } from "./galton-board.js";
 import { GrowingBallScene } from "./growing-ball.js";
 import { HourglassPourScene } from "./hourglass-pour.js";
 import { HydraulicPressScene } from "./hydraulic-press.js";
 import { KatanaSlicerScene } from "./katana-slicer.js";
+import { OrbSurvivorScene } from "./orb-survivor.js";
 import { PendulumWaveScene } from "./pendulum-wave.js";
 import { PiBlocksScene } from "./pi-blocks.js";
 import { PolygonEvolutionScene } from "./polygon-evolution.js";
+import { PrismSpiralScene } from "./prism-spiral.js";
 import { SpirographBloomScene } from "./spirograph-bloom.js";
+import { SwarmRaceScene } from "./swarm-race.js";
 import type { MotionScene } from "./types.js";
 
 export type SceneFactory = () => MotionScene;
@@ -31,6 +35,10 @@ export const SCENE_REGISTRY: Record<string, SceneFactory> = {
   "chaos-pendulums": () => new ChaosPendulumsScene(),
   "spirograph-bloom": () => new SpirographBloomScene(),
   "hourglass-pour": () => new HourglassPourScene(),
+  "prism-spiral": () => new PrismSpiralScene(),
+  "orb-survivor": () => new OrbSurvivorScene(),
+  "exponential-boss": () => new ExponentialBossScene(),
+  "swarm-race": () => new SwarmRaceScene(),
 };
 
 export function createScene(sceneId: string): MotionScene {
