@@ -1,0 +1,56 @@
+import { CellSplitScene } from "./cell-split.js";
+import { ChaosPendulumsScene } from "./chaos-pendulums.js";
+import { CoffeeCausticScene } from "./coffee-caustic.js";
+import { EllipseFocusScene } from "./ellipse-focus.js";
+import { EscapeRingsScene } from "./escape-rings.js";
+import { GaltonBoardScene } from "./galton-board.js";
+import { GrowingBallScene } from "./growing-ball.js";
+import { HourglassPourScene } from "./hourglass-pour.js";
+import { HydraulicPressScene } from "./hydraulic-press.js";
+import { KatanaSlicerScene } from "./katana-slicer.js";
+import { PendulumWaveScene } from "./pendulum-wave.js";
+import { PiBlocksScene } from "./pi-blocks.js";
+import { PolygonEvolutionScene } from "./polygon-evolution.js";
+import { SpirographBloomScene } from "./spirograph-bloom.js";
+import type { MotionScene } from "./types.js";
+
+export type SceneFactory = () => MotionScene;
+
+export const SCENE_REGISTRY: Record<string, SceneFactory> = {
+  "katana-slicer": () => new KatanaSlicerScene(),
+  "hydraulic-press": () => new HydraulicPressScene(),
+  "coffee-caustic": () => new CoffeeCausticScene(),
+  "ellipse-focus": () => new EllipseFocusScene(),
+  "cell-split": () => new CellSplitScene(),
+  "pi-blocks": () => new PiBlocksScene(),
+  "growing-ball": () => new GrowingBallScene(),
+  "pendulum-wave": () => new PendulumWaveScene(),
+  "galton-board": () => new GaltonBoardScene(),
+  "escape-rings": () => new EscapeRingsScene(),
+  "polygon-evolution": () => new PolygonEvolutionScene(),
+  "chaos-pendulums": () => new ChaosPendulumsScene(),
+  "spirograph-bloom": () => new SpirographBloomScene(),
+  "hourglass-pour": () => new HourglassPourScene(),
+};
+
+export function createScene(sceneId: string): MotionScene {
+  const factory = SCENE_REGISTRY[sceneId];
+  if (!factory) {
+    throw new Error(
+      `Unknown motionforge-js scene '${sceneId}'. Available: ${Object.keys(SCENE_REGISTRY).join(", ")}`
+    );
+  }
+  return factory();
+}
+
+export function listScenes(): Array<{ id: string; title: string; defaultHook: string; accentColor: string }> {
+  return Object.values(SCENE_REGISTRY).map((fn) => {
+    const s = fn();
+    return {
+      id: s.id,
+      title: s.title,
+      defaultHook: s.defaultHook,
+      accentColor: s.accentColor,
+    };
+  });
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.verify_out/
+output/
+*.mp4
+*.wav
+*.telemetry.json
+*.compilation.json
+.DS_Store
+Thumbs.db

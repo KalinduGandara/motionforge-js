@@ -1,0 +1,316 @@
+import fs from "node:fs";
+import path from "node:path";
+import { Command } from "commander";
+
+import { RenderConfigSchema } from "./core/config.js";
+import { findBestSeed } from "./core/finder.js";
+import { buildAndRenderHyperFrames, type EditorialChapterInput } from "./editorial/hyperframes-builder.js";
+import { exportSimulation } from "./render/exporter.js";
+import { createScene, listScenes } from "./scenes/index.js";
+
+const program = new Command();
+
+program
+  .name("mfjs")
+  .description("MotionForge-JS — Skia + Rapier2D + Studio WebAudio + HyperFrames Video Engine")
+  .version("1.0.0");
+
+program
+  .command("list")
+  .description("List all available MotionForge-JS scenes")
+  .action(() => {
+    console.log(JSON.stringify(listScenes(), null, 2));
+  });
+
+program
+  .command("find")
+  .description("Run SimulationFinder to pick the optimal seed for true arena fullness")
+  .argument("<sceneId>", "Scene identifier")
+  .option("-s, --seed <number>", "Starting seed", "42")
+  .option("-c, --candidates <number>", "Candidate seeds to test", "6")
+  .option("-d, --duration <number>", "Max duration seconds", "30")
+  .action(async (sceneId: string, opts: { seed: string; candidates: string; duration: string }) => {
+    const sample = createScene(sceneId);
+    const cfg = RenderConfigSchema.parse({
+      seed: Number(opts.seed),
+      maxDurationSec: Number(opts.duration),
+      audio: sample.defaultAudio ?? {},
+    });
+    const res = await findBestSeed(() => createScene(sceneId), cfg, {
+      candidateCount: Number(opts.candidates),
+      targetMinSec: 18,
+      targetMaxSec: 28,
+    });
+    console.log(JSON.stringify(res, null, 2));
+  });
+
+program
+  .command("render")
+  .description("Render a single scene (Skia MSAA + Studio -14 LUFS audio + optional HyperFrames polish)")
+  .argument("<sceneId>", "Scene identifier")
+  .option("-a, --aspect <aspect>", "Target aspect: 9:16 | 16:9", "9:16")
+  .option("-s, --seed <number>", "Deterministic seed (omit to auto-find)")
+  .option("-f, --fps <number>", "Frame rate", "60")
+  .option("-d, --duration <number>", "Max duration seconds", "30")
+  .option("--raw-only", "Skip HyperFrames editorial polish", false)
+  .option("--quality <q>", "HyperFrames quality: draft | looks | final", "looks")
+  .option("-o, --output <path>", "Output MP4 path", "output/scene.mp4")
+  .action(
+    async (
+      sceneId: string,
+      opts: {
+        aspect: "9:16" | "16:9";
+        seed?: string;
+        fps: string;
+        duration: string;
+        rawOnly: boolean;
+        quality: "draft" | "looks" | "final";
+        output: string;
+      }
+    ) => {
+      const sample = createScene(sceneId);
+      const isPortrait = opts.aspect === "9:16";
+      const width = isPortrait ? 1080 : 1920;
+      const height = isPortrait ? 1920 : 1080;
+
+      let seed = opts.seed ? Number(opts.seed) : 42;
+      if (!opts.seed) {
+        const probeCfg = RenderConfigSchema.parse({
+          width,
+          height,
+          fps: Number(opts.fps),
+          maxDurationSec: Number(opts.duration),
+          seed,
+          audio: sample.defaultAudio ?? {},
+        });
+        const found = await findBestSeed(() => createScene(sceneId), probeCfg, {
+          candidateCount: 5,
+          targetMinSec: 17,
+          targetMaxSec: 28,
+        });
+        seed = found.best.seed;
+      }
+
+      const cfg = RenderConfigSchema.parse({
+        width,
+        height,
+        fps: Number(opts.fps),
+        maxDurationSec: Number(opts.duration),
+        seed,
+        audio: sample.defaultAudio ?? {},
+      });
+
+      const outAbs = path.resolve(opts.output);
+      const rawMp4 = opts.rawOnly ? outAbs : outAbs.replace(/\.mp4$/i, ".raw.mp4");
+      const scene = createScene(sceneId);
+      const exp = await exportSimulation(scene, cfg, rawMp4, {
+        onProgress: (t, est, fill) => {
+          console.error(`[render:${sceneId}] t=${t.toFixed(1)}s / ${est}s | fill=${Math.round(fill * 100)}%`);
+        },
+      });
+
+      if (opts.rawOnly) {
+        console.log(JSON.stringify({ mode: "raw", ...exp }, null, 2));
+        return;
+      }
+
+      const hfDir = path.join(path.dirname(outAbs), `hf_${sceneId}_${opts.aspect.replace(":", "x")}`);
+      const hfRes = buildAndRenderHyperFrames({
+        compositionDir: hfDir,
+        outputVideoPath: outAbs,
+        aspect: opts.aspect,
+        fps: Number(opts.fps),
+        quality: opts.quality,
+        chapters: [
+          {
+            id: sceneId,
+            title: sample.title,
+            hook: sample.defaultHook,
+            videoPath: exp.videoPath,
+            wavPath: exp.wavPath,
+            telemetry: exp.telemetry,
+          },
+        ],
+      });
+
+      console.log(
+        JSON.stringify(
+          {
+            mode: "hyperframes",
+            outputVideoPath: hfRes.outputVideoPath,
+            totalDurationSec: hfRes.totalDurationSec,
+            telemetryPath: exp.telemetryPath,
+            telemetrySummary: {
+              seed: exp.telemetry.seed,
+              peakFillRatio: exp.telemetry.peakFillRatio,
+              peakCount: exp.telemetry.peakCount,
+              trimEndSec: exp.telemetry.trimEndSec,
+            },
+          },
+          null,
+          2
+        )
+      );
+    }
+  );
+
+program
+  .command("compile")
+  .description("Render multiple scenes and assemble a Luminous Kinetic Atelier HyperFrames compilation")
+  .option("--scenes <list>", "Comma-separated scene IDs", "katana-slicer,coffee-caustic,hydraulic-press,ellipse-focus,cell-split,pi-blocks")
+  .option("-a, --aspect <aspect>", "Target aspect: 16:9 | 9:16", "16:9")
+  .option("-f, --fps <number>", "Frame rate", "60")
+  .option("--quality <q>", "HyperFrames quality: draft | looks | final", "looks")
+  .option("--target-min <n>", "Finder target min chapter seconds", "17")
+  .option("--target-max <n>", "Finder target max chapter seconds", "28")
+  .option("--max-duration <n>", "Max chapter simulation seconds", "30")
+  .option("--reuse", "Reuse already-rendered chapter clips in work_chapters", false)
+  .option("-o, --output <path>", "Output compilation MP4 path", "output/compilation.mp4")
+  .action(
+    async (opts: {
+      scenes: string;
+      aspect: "16:9" | "9:16";
+      fps: string;
+      quality: "draft" | "looks" | "final";
+      targetMin: string;
+      targetMax: string;
+      maxDuration: string;
+      reuse: boolean;
+      output: string;
+    }) => {
+      const ids = opts.scenes
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const outAbs = path.resolve(opts.output);
+      const workDir = path.join(path.dirname(outAbs), "work_chapters");
+      fs.mkdirSync(workDir, { recursive: true });
+
+      const isPortrait = opts.aspect === "9:16";
+      const width = isPortrait ? 1080 : 1920;
+      const height = isPortrait ? 1920 : 1080;
+      const fps = Number(opts.fps);
+
+      const chapters: EditorialChapterInput[] = [];
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i]!;
+        const meta = createScene(id);
+        const clipMp4 = path.join(workDir, `${String(i + 1).padStart(2, "0")}_${id}.mp4`);
+        const clipTelemetry = clipMp4.replace(/\.mp4$/i, ".telemetry.json");
+        const clipWav = clipMp4.replace(/\.mp4$/i, ".master.wav");
+        if (opts.reuse && fs.existsSync(clipMp4) && fs.existsSync(clipTelemetry) && fs.existsSync(clipWav)) {
+          console.error(`[compile] reuse ${id}`);
+          chapters.push({
+            id,
+            title: meta.title,
+            hook: meta.defaultHook,
+            videoPath: clipMp4,
+            wavPath: clipWav,
+            telemetry: JSON.parse(fs.readFileSync(clipTelemetry, "utf-8")),
+          });
+          continue;
+        }
+        const maxDur = Number(opts.maxDuration);
+        const tMin = Number(opts.targetMin);
+        const tMax = Number(opts.targetMax);
+        const probeCfg = RenderConfigSchema.parse({
+          width,
+          height,
+          fps,
+          maxDurationSec: maxDur,
+          seed: 42 + i,
+          audio: meta.defaultAudio ?? {},
+        });
+        let found = await findBestSeed(() => createScene(id), probeCfg, {
+          candidateCount: 4,
+          targetMinSec: tMin,
+          targetMaxSec: tMax,
+        });
+        if (!found.best.completed) {
+          found = await findBestSeed(() => createScene(id), probeCfg, {
+            candidateCount: 12,
+            targetMinSec: tMin,
+            targetMaxSec: tMax,
+          });
+        }
+        if (!found.best.completed) {
+          throw new Error(`Scene ${id} never completes within max duration`);
+        }
+        console.error(`[compile] ${id}: seed=${found.best.seed} duration=${found.best.durationSec}s`);
+
+        const cfg = RenderConfigSchema.parse({
+          width,
+          height,
+          fps,
+          maxDurationSec: maxDur,
+          seed: found.best.seed,
+          audio: meta.defaultAudio ?? {},
+        });
+        const scene = createScene(id);
+        const exp = await exportSimulation(scene, cfg, clipMp4);
+        chapters.push({
+          id,
+          title: meta.title,
+          hook: meta.defaultHook,
+          videoPath: exp.videoPath,
+          wavPath: exp.wavPath,
+          telemetry: exp.telemetry,
+        });
+      }
+
+      const hfDir = path.join(path.dirname(outAbs), "hf_compilation");
+      const hfRes = buildAndRenderHyperFrames({
+        compositionDir: hfDir,
+        outputVideoPath: outAbs,
+        chapters,
+        aspect: opts.aspect,
+        fps,
+        transitionSec: 0.3,
+        audioCrossfadeSec: 0.15,
+        quality: opts.quality,
+      });
+
+      const manifestPath = outAbs.replace(/\.mp4$/i, ".compilation.json");
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify(
+          {
+            outputVideoPath: hfRes.outputVideoPath,
+            totalDurationSec: hfRes.totalDurationSec,
+            chapters: hfRes.chapterTimestamps,
+            telemetrySummary: chapters.map((c) => ({
+              id: c.id,
+              title: c.title,
+              seed: c.telemetry.seed,
+              durationSec: c.telemetry.actualDurationSec,
+              peakFillRatio: c.telemetry.peakFillRatio,
+              peakCount: c.telemetry.peakCount,
+              heroBeforeTimeSec: c.telemetry.heroBeforeTimeSec,
+              heroAfterTimeSec: c.telemetry.heroAfterTimeSec,
+            })),
+          },
+          null,
+          2
+        ) + "\n",
+        "utf-8"
+      );
+
+      console.log(
+        JSON.stringify(
+          {
+            outputVideoPath: hfRes.outputVideoPath,
+            manifestPath,
+            totalDurationSec: hfRes.totalDurationSec,
+            chapterTimestamps: hfRes.chapterTimestamps,
+          },
+          null,
+          2
+        )
+      );
+    }
+  );
+
+program.parseAsync(process.argv).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MotionForge-JS — Live Interactive Atelier Preview</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: #05070e;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+        display: flex;
+        min-height: 100vh;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        padding: 24px;
+      }
+      .controls {
+        width: 320px;
+        background: #0d1324;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      h1 { font-size: 18px; letter-spacing: 0.04em; color: #38bdf8; }
+      label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #cbd5e1; }
+      select, input, button {
+        background: #070b16;
+        color: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.3);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 14px;
+      }
+      button { background: #0284c7; border-color: #38bdf8; font-weight: 700; cursor: pointer; }
+      button:hover { background: #0369a1; }
+      .stat { font-family: monospace; font-size: 14px; color: #facc15; }
+      canvas {
+        border-radius: 16px;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        max-height: 90vh;
+        width: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="controls">
+      <h1>MOTIONFORGE-JS</h1>
+      <label>
+        Scene
+        <select id="sceneSelect"></select>
+      </label>
+      <label>
+        Aspect Ratio
+        <select id="aspectSelect">
+          <option value="9:16">9:16 (Shorts / Reels)</option>
+          <option value="16:9">16:9 (YouTube Compilation)</option>
+        </select>
+      </label>
+      <label>
+        Seed
+        <input id="seedInput" type="number" value="42" />
+      </label>
+      <button id="restartBtn">Restart Simulation</button>
+      <div class="stat" id="statLine">Ready</div>
+    </div>
+    <canvas id="stageCanvas" width="540" height="960"></canvas>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,233 @@
+/* Kinetic Loops — Luminous Kinetic Atelier Theme (Original Brand Identity)
+ * Note: Never target #root inside linked CSS (HyperFrames rule).
+ * Never declare CSS transform on elements animated by GSAP.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.kl-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #05070e;
+  color: #f8fafc;
+  font-family: "Outfit", "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.kl-video-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.kl-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Subtle completion border pulse overlay (safe: no CSS filter on <video>) */
+.kl-climax-frame {
+  position: absolute;
+  inset: 14px;
+  border-radius: 18px;
+  border: 2px solid var(--kl-accent, #38bdf8);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+}
+
+/* ===========================
+ * 16:9 EDITORIAL COMPILATION
+ * =========================== */
+.kl-stage[data-aspect="16:9"] .kl-chapter-card {
+  position: absolute;
+  top: 44px;
+  left: 64px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 580px;
+  padding: 14px 22px;
+  border-radius: 14px;
+  background: rgba(10, 14, 26, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  pointer-events: none;
+}
+
+.kl-stage[data-aspect="16:9"] .kl-chapter-eyebrow {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kl-accent, #38bdf8);
+}
+
+.kl-stage[data-aspect="16:9"] .kl-chapter-title {
+  font-family: "Outfit", sans-serif;
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #f8fafc;
+}
+
+/* Bottom Precision Chapter Rail + Live Fill Gauge (inside 90% title-safe) */
+.kl-stage[data-aspect="16:9"] .kl-rail-wrap {
+  position: absolute;
+  left: 64px;
+  right: 64px;
+  bottom: 44px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: rgba(10, 14, 26, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.kl-rail-segments {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kl-rail-seg {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  position: relative;
+}
+
+.kl-rail-seg-done {
+  background: rgba(248, 250, 252, 0.72);
+}
+
+.kl-rail-seg-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--kl-accent, #38bdf8);
+  transform-origin: left center;
+}
+
+.kl-gauge-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.kl-gauge-label {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #e2e8f0;
+  white-space: nowrap;
+  min-width: 140px;
+  text-align: right;
+}
+
+.kl-gauge-bar {
+  width: 110px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+  position: relative;
+}
+
+.kl-gauge-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--kl-accent, #38bdf8);
+  transform-origin: left center;
+}
+
+/* ===========================
+ * 9:16 VERTICAL SHORTS SAFE ZONE
+ * Strictly inside x: 124..776, y: 296..1240
+ * =========================== */
+.kl-stage[data-aspect="9:16"] .kl-shorts-top {
+  position: absolute;
+  top: 235px;
+  left: 96px;
+  right: 96px;
+  z-index: 6;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: rgba(10, 14, 26, 0.78);
+  pointer-events: none;
+}
+
+.kl-stage[data-aspect="9:16"] .kl-shorts-hook {
+  font-family: "Outfit", sans-serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #f8fafc;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+}
+
+.kl-shorts-accent {
+  color: var(--kl-accent, #38bdf8);
+}
+
+.kl-stage[data-aspect="9:16"] .kl-shorts-bottom {
+  position: absolute;
+  top: 1365px;
+  left: 160px;
+  right: 160px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.kl-shorts-pill {
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(10, 14, 26, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 28px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.kl-shorts-watermark {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(10, 14, 26, 0.82);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #e2e8f0;
+}
