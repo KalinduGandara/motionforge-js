@@ -73,7 +73,10 @@ export class SwarmRaceScene implements MotionScene {
   };
 
   private ctx!: SceneContext;
-  private readonly floorHps = [18, 125, 625, 3_125, 15_625, 78_125, 390_625];
+  // Calibrated so BOTH towers use identical 1.0 HP/bounce per orb:
+  // Left (1,000 ×2 -> 64k) rockets to Floor 7 early, while Right (1 ×10 -> 1M) starts slow
+  // and explodes past Left on Floor 7 for a dramatic last-moment underdog comeback!
+  private readonly floorHps = [16, 125, 1_000, 8_000, 64_000, 500_000, 3_300_000];
   private readonly maxVisualBalls = 280;
 
   private towerTop = -410;
@@ -173,13 +176,13 @@ export class SwarmRaceScene implements MotionScene {
       f.flash = Math.max(0, f.flash - dt * 4.5);
     }
 
-    // Calibrated physics so 1 orb clears Floor 1 (18 HP) in ~3.0s, then ×10 snowballs past ×2!
-    const gravity = tower.totalCount === 1 ? 3100 : 1950;
-    const bounceVel = tower.totalCount === 1 ? 560 : 440;
-    // Scale damage per visual ball hit so huge swarms deal authentic proportional DPS
-    // and Floor 7 (390,625 HP) creates a dramatic photo-finish comeback in ~21-24s!
+    // Pure, identical per-orb attack (1.0 HP per orb bounce on BOTH sides):
+    // Bounce rate ~3.2/sec -> Left reaches Floor 7 at ~7s and takes ~16s on Floor 7 (~23s total);
+    // Right starts slow on Floor 1 (~5s), then ×10 explodes to 1,000,000 orbs and wins right at ~21s!
+    const gravity = 2800;
+    const bounceVel = 435;
     const swarmScale = tower.totalCount / Math.max(1, tower.balls.length);
-    const damagePerImpact = tower.totalCount === 1 ? 2.15 : swarmScale * 0.21;
+    const damagePerImpact = swarmScale * 1.0;
 
     let floorBrokenNow = false;
 
