@@ -307,7 +307,7 @@
 
     var eyebrow = document.createElement("div");
     eyebrow.className = "kl-outro-eyebrow";
-    eyebrow.textContent = payload.eyebrow || "SIMULATED IN CODE · 60 FPS";
+    eyebrow.textContent = payload.eyebrow || "SIMULATED IN CODE";
 
     var brand = document.createElement("div");
     brand.className = "kl-outro-brand";
