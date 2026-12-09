@@ -197,6 +197,7 @@ export function buildAndRenderHyperFrames(opts: {
       totalChapters: scheduled.length,
       videoSrc: item.videoRel,
       climaxTimeSec: item.ch.telemetry.climaxTimeSec,
+      channelFrame: item.ch.telemetry.channelFrame,
       metricLabel: item.ch.telemetry.metricLabel,
       labelChanges,
       perFrameMetrics: metrics,

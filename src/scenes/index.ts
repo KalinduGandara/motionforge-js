@@ -1,3 +1,7 @@
+import { RpsArenaScene } from "./rps-arena.js";
+import { BlockRaceScene } from "./block-race.js";
+import { GearPinchScene } from "./gear-pinch.js";
+import { OpticalSurfaceScene, HOLLOW_SPHERE, FOLDED_RIBBON } from "./optical-surface.js";
 import { CellSplitScene } from "./cell-split.js";
 import { ChaosPendulumsScene } from "./chaos-pendulums.js";
 import { CoffeeCausticScene } from "./coffee-caustic.js";
@@ -21,6 +25,11 @@ import type { MotionScene } from "./types.js";
 export type SceneFactory = () => MotionScene;
 
 export const SCENE_REGISTRY: Record<string, SceneFactory> = {
+  "hollow-sphere": () => new OpticalSurfaceScene(HOLLOW_SPHERE),
+  "folded-rainbow-ribbon": () => new OpticalSurfaceScene(FOLDED_RIBBON),
+  "rps-arena": () => new RpsArenaScene(),
+  "gear-pinch": () => new GearPinchScene(),
+  "block-race": () => new BlockRaceScene(),
   "katana-slicer": () => new KatanaSlicerScene(),
   "hydraulic-press": () => new HydraulicPressScene(),
   "coffee-caustic": () => new CoffeeCausticScene(),

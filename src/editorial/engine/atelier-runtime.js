@@ -183,7 +183,7 @@
       } else {
         tl.fromTo(gaugeFill, { scaleX: 0.04 }, { scaleX: 1, duration: dur, ease: "none" }, 0);
       }
-    } else {
+    } else if (!payload.channelFrame) {
       // 9:16 Vertical Shorts Safe-Zone Layout
       var topBox = document.createElement("div");
       topBox.className = "kl-shorts-top";

@@ -21,6 +21,7 @@ export interface FrameMetricSample {
 }
 
 export interface SceneTelemetry {
+  channelFrame?: boolean;
   sceneId: string;
   title: string;
   accentColor: string;

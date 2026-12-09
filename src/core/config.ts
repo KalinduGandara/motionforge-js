@@ -1,3 +1,4 @@
+import { theme } from "../render/channel-theme.js";
 import { z } from "zod";
 
 export const AudioModeSchema = z.enum(["stem-slice", "midi-note", "foley-only"]);
@@ -28,7 +29,7 @@ export const RenderConfigSchema = z.object({
   supersample: z.number().min(1).max(2).default(1),
   msaa: z.number().int().min(0).max(8).default(4),
   crf: z.number().int().min(10).max(32).default(17),
-  background: z.string().default("#060811"),
+  background: z.string().default(theme.bg),
   audio: AudioConfigSchema.default({}),
   sceneParams: z.record(z.unknown()).default({}),
 });

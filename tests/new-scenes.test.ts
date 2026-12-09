@@ -15,8 +15,8 @@ const NEW_SCENE_IDS = [
 ] as const;
 
 describe("New Kinetic Loops Vol. 2 Scenes", () => {
-  it("registers all 18 scenes in SCENE_REGISTRY", () => {
-    expect(listScenes().length).toBe(18);
+  it("registers every Vol. 2 scene", () => {
+    expect(listScenes().map(scene => scene.id)).toEqual(expect.arrayContaining([...NEW_SCENE_IDS]));
   });
 
   for (const id of NEW_SCENE_IDS) {

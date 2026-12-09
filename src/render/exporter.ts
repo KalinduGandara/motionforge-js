@@ -5,6 +5,7 @@ import { Canvas } from "skia-canvas";
 
 import { masterWavLoudness } from "../audio/mastering.js";
 import { mixEventsOffline } from "../audio/offline-mixer.js";
+import { drawChannelFrame } from "./channel-theme.js";
 import { FixedClock } from "../core/clock.js";
 import type { RenderConfig } from "../core/config.js";
 import { SeededRNG } from "../core/rng.js";
@@ -105,7 +106,17 @@ export async function exportSimulation(
     stderr += chunk.toString();
   });
 
-  const maxTicks = Math.ceil(config.maxDurationSec * config.tickRate);
+  const drawFrame = (time: number) => {
+    scene.draw(gfx, time);
+    if (isPortrait) drawChannelFrame(gfx, scene);
+  };
+
+  const loopPeriod = scene.loopPeriodSec
+    ? Math.min(config.maxDurationSec, Number(config.sceneParams.periodSec ?? scene.loopPeriodSec))
+    : null;
+  const maxTicks = loopPeriod === null
+    ? Math.ceil(config.maxDurationSec * config.tickRate)
+    : Math.ceil(loopPeriod * config.tickRate) - 1;
   const perFrameMetrics: FrameMetricSample[] = [];
   let climaxTimeSec: number | null = null;
   let holdTicksRemaining = -1;
@@ -127,7 +138,7 @@ export async function exportSimulation(
     // Frame 0
     if (clock.isFrameDue()) {
       const { simTime } = clock.consumeFrame();
-      scene.draw(gfx, simTime);
+      drawFrame(simTime);
       await writeFrameToPipe(canvas.toBufferSync("raw", rawOpts));
       totalFrames += 1;
       const snap = scene.getSnapshot();
@@ -149,7 +160,7 @@ export async function exportSimulation(
 
       if (clock.isFrameDue()) {
         const { frameIndex, simTime } = clock.consumeFrame();
-        scene.draw(gfx, simTime);
+        drawFrame(simTime);
         await writeFrameToPipe(canvas.toBufferSync("raw", rawOpts));
         totalFrames += 1;
 
@@ -258,6 +269,7 @@ export async function exportSimulation(
   }
 
   const telemetry: SceneTelemetry = {
+    channelFrame: isPortrait,
     sceneId: scene.id,
     title: scene.title,
     accentColor: scene.accentColor,

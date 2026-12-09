@@ -23,6 +23,7 @@ export interface SceneSnapshot {
 export interface MotionScene {
   readonly id: string;
   readonly title: string;
+  readonly loopPeriodSec?: number;
   readonly defaultHook: string;
   readonly accentColor: string;
   readonly defaultAudio?: Partial<RenderConfig["audio"]>;

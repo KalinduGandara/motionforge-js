@@ -101,7 +101,8 @@ program
       });
 
       const outAbs = path.resolve(opts.output);
-      const rawMp4 = opts.rawOnly ? outAbs : outAbs.replace(/\.mp4$/i, ".raw.mp4");
+      const directExport = opts.rawOnly || (isPortrait && sample.loopPeriodSec !== undefined);
+      const rawMp4 = directExport ? outAbs : outAbs.replace(/\.mp4$/i, ".raw.mp4");
       const scene = createScene(sceneId);
       const exp = await exportSimulation(scene, cfg, rawMp4, {
         onProgress: (t, est, fill) => {
@@ -109,7 +110,7 @@ program
         },
       });
 
-      if (opts.rawOnly) {
+      if (directExport) {
         console.log(JSON.stringify({ mode: "raw", ...exp }, null, 2));
         return;
       }

@@ -1,5 +1,6 @@
 import { RenderConfigSchema } from "../core/config.js";
 import { SeededRNG } from "../core/rng.js";
+import { drawChannelFrame } from "../render/channel-theme.js";
 import { UnifiedCanvasContext } from "../render/renderer.js";
 import { createScene, listScenes } from "../scenes/index.js";
 import type { MotionScene } from "../scenes/types.js";
@@ -59,6 +60,7 @@ async function start(): Promise<void> {
       scene.step(dt, simTime);
     }
     scene.draw(gfx, simTime);
+    if (isPortrait) drawChannelFrame(gfx, scene);
     const snap = scene.getSnapshot();
     statLine.textContent = `${simTime.toFixed(1)}s | ${snap.metricLabel}`;
     if (!snap.isComplete) {
