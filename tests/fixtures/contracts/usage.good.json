@@ -1,0 +1,10 @@
+{
+  "schema": "usage",
+  "version": "0.1.0",
+  "ts": "2026-12-12T18:05:00+05:30",
+  "run_id": "2026-12-15_gate-drop_s7",
+  "stage": "brief",
+  "model": "claude-opus-5-5",
+  "duration_s": 42,
+  "week_share_pct": 1.0
+}

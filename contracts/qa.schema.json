@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "Contract name",
+      "type": "string",
+      "const": "qa"
+    },
+    "version": {
+      "description": "Semver; supported majors: 0",
+      "type": "string",
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "inputs": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "description": "sha256, lowercase hex",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "file",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Check id, e.g. Q-09",
+            "type": "string",
+            "pattern": "^Q-\\d{2}"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "skip"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "advisory",
+              "gating"
+            ]
+          },
+          "code": {
+            "description": "Error code when failed, e.g. Q03_BANDING",
+            "type": "string"
+          },
+          "hint": {
+            "description": "What to change to fix it",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Path to a crop or graph",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "value",
+          "threshold",
+          "result",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "advisory-only"
+          ]
+        },
+        "failed_gating": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "gate",
+        "failed_gating"
+      ],
+      "additionalProperties": false
+    },
+    "calibration": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "validated": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "separation": {
+            "description": "How well it split good from bad clips",
+            "type": "string"
+          }
+        },
+        "required": [
+          "validated"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "inputs",
+    "checks",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "$id": "motionforge/qa.schema.json",
+  "title": "qa v0.1.0"
+}

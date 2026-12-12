@@ -1,0 +1,44 @@
+{
+  "schema": "pack",
+  "version": "0.1.0",
+  "platform": "youtube",
+  "run_id": null,
+  "concept_id": null,
+  "framework_version": "0.1.0",
+  "qa_ref": null,
+  "files": [
+    {
+      "role": "video",
+      "path": "short-final.mp4",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "title": "Can 1 Ball Pass 25 Gates in 25 Seconds? #shorts",
+  "description": "One ball. 25 sliding gates.\nSimulated in code, no AI video.",
+  "hashtags": [
+    "#shorts"
+  ],
+  "pinned_comment": "Did you think it would make it?",
+  "settings": {
+    "made_for_kids": false,
+    "category": "28",
+    "ai_disclosure": {
+      "label_on": false,
+      "reason": "code-made animation"
+    },
+    "how_made": "Simulated in code, no AI video."
+  },
+  "licences": [
+    {
+      "id": "sample:sfx",
+      "licence": "own work"
+    }
+  ],
+  "upload": {
+    "planned": "2026-12-15T12:00:00-05:00",
+    "audience_tz": "America/New_York",
+    "home_tz": "Asia/Colombo",
+    "video_id": null,
+    "uploaded_at": null
+  }
+}

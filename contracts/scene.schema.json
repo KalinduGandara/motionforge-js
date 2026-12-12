@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "Contract name",
+      "type": "string",
+      "const": "scene"
+    },
+    "version": {
+      "description": "Semver; supported majors: 0",
+      "type": "string",
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
+    },
+    "id": {
+      "description": "Run id, e.g. 2026-12-20_escape-rings_s41",
+      "type": "string",
+      "minLength": 1
+    },
+    "channel": {
+      "description": "Channel config id",
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "description": "Registered scene type, e.g. escape-rings",
+      "type": "string",
+      "minLength": 1
+    },
+    "params": {
+      "description": "Flat key/value; the keys --set k=v edits",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    "seed": {
+      "description": "Fixed seed",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "seed_search": {
+      "description": "Search seeds instead of a fixed seed",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "Seeds to try",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "score_weights": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "9:16",
+        "16:9"
+      ]
+    },
+    "fps": {
+      "default": 60,
+      "type": "integer",
+      "minimum": 24,
+      "maximum": 240
+    },
+    "duration_s": {
+      "description": "Max duration in seconds",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 3600
+    },
+    "theme": {
+      "description": "Theme id",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "type",
+    "params",
+    "format",
+    "duration_s",
+    "theme"
+  ],
+  "additionalProperties": false,
+  "$id": "motionforge/scene.schema.json",
+  "title": "scene v0.1.0"
+}

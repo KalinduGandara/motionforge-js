@@ -1,0 +1,27 @@
+{
+  "schema": "events",
+  "version": "0.1.0",
+  "width": 1080,
+  "height": 1920,
+  "events": [
+    {
+      "id": 0,
+      "t": 0.42,
+      "class": "bounce",
+      "intensity": 0.8,
+      "material": "wood",
+      "x": 540,
+      "y": 1210
+    },
+    {
+      "id": 1,
+      "t": 0.1,
+      "class": "gate",
+      "intensity": 0.5,
+      "material": "glass",
+      "x": 312.5,
+      "y": 980,
+      "pitch_hint": 60
+    }
+  ]
+}

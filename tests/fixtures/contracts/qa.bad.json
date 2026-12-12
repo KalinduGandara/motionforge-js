@@ -1,0 +1,39 @@
+{
+  "schema": "qa",
+  "version": "0.1.0",
+  "inputs": [
+    {
+      "file": "short-final.mp4",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "checks": [
+    {
+      "id": "Q-09",
+      "name": "loudness",
+      "value": -14.1,
+      "threshold": "-14 +/- 1 LUFS",
+      "result": "pass",
+      "mode": "advisory"
+    },
+    {
+      "id": "Q-19",
+      "name": "flashes",
+      "value": 4,
+      "threshold": 3,
+      "result": "fail",
+      "mode": "gating",
+      "code": "Q19_FLASH",
+      "hint": "lower the glow burst at the climax"
+    }
+  ],
+  "summary": {
+    "gate": "advisory-only",
+    "failed_gating": []
+  },
+  "calibration": {
+    "Q-09": {
+      "validated": false
+    }
+  }
+}

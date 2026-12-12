@@ -1,0 +1,15 @@
+{
+  "schema": "metrics",
+  "version": "0.1.0",
+  "scene_type": "gate-drop",
+  "seed": 7,
+  "duration_s": 25.25,
+  "event_count": 90,
+  "first_event_s": -1,
+  "longest_static_s": 1.1,
+  "climax_s": 23.6,
+  "extra": {
+    "gates_passed": 25,
+    "margin_s": 1.4
+  }
+}

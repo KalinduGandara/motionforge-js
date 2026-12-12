@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "Contract name",
+      "type": "string",
+      "const": "events"
+    },
+    "version": {
+      "description": "Semver; supported majors: 0",
+      "type": "string",
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
+    },
+    "width": {
+      "description": "Scene width in px",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "height": {
+      "description": "Scene height in px",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique within the file",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "t": {
+            "description": "Time in seconds",
+            "type": "number",
+            "minimum": 0
+          },
+          "class": {
+            "description": "Event class, e.g. bounce, gate, break",
+            "type": "string",
+            "minLength": 1
+          },
+          "intensity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "material": {
+            "description": "e.g. wood, glass, metal",
+            "type": "string",
+            "minLength": 1
+          },
+          "x": {
+            "description": "Scene px",
+            "type": "number"
+          },
+          "y": {
+            "description": "Scene px",
+            "type": "number"
+          },
+          "pitch_hint": {
+            "description": "Optional pitch hint (MIDI note number)",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "t",
+          "class",
+          "intensity",
+          "material",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "width",
+    "height",
+    "events"
+  ],
+  "additionalProperties": false,
+  "$id": "motionforge/events.schema.json",
+  "title": "events v0.1.0"
+}

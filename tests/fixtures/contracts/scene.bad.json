@@ -1,0 +1,20 @@
+{
+  "schema": "scene",
+  "version": "0.1.0",
+  "id": "2026-12-15_gate-drop_s7",
+  "channel": "kinetic-loops",
+  "type": "gate-drop",
+  "params": {
+    "gates": 25,
+    "clock_s": 25,
+    "near_miss": true
+  },
+  "seed": 7,
+  "format": "9:16",
+  "fps": 60,
+  "duration_s": 30,
+  "theme": "kinetic-atelier",
+  "seed_search": {
+    "count": 8
+  }
+}

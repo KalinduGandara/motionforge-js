@@ -9,6 +9,7 @@ import { masterFinalMp4 } from "./audio/mastering.js";
 import { getFrameworkVersion } from "./core/framework-version.js";
 import { exportSimulation } from "./render/exporter.js";
 import { createScene, listScenes } from "./scenes/index.js";
+import { CONTRACT_NAMES, contractJsonSchema, isContractName, validateContract } from "./contracts/index.js";
 
 const program = new Command();
 
@@ -330,6 +331,45 @@ program
       );
     }
   );
+
+program
+  .command("describe")
+  .description(`Print a contract's JSON Schema (${CONTRACT_NAMES.join(", ")})`)
+  .argument("<contract>", "Contract name")
+  .option("--validate <file>", "Check a JSON file (or a .jsonl file, row by row) against the contract")
+  .action((name: string, opts: { validate?: string }) => {
+    if (!isContractName(name)) {
+      console.error(`unknown contract "${name}"; known: ${CONTRACT_NAMES.join(", ")}`);
+      process.exit(2);
+    }
+    if (!opts.validate) {
+      console.log(JSON.stringify(contractJsonSchema(name)));
+      return;
+    }
+    const text = fs.readFileSync(opts.validate, "utf-8");
+    const rows = opts.validate.endsWith(".jsonl")
+      ? text.split("\n").filter((l) => l.trim())
+      : [text];
+    let bad = 0;
+    rows.forEach((row, i) => {
+      const where = rows.length > 1 ? `${opts.validate}:${i + 1}` : opts.validate!;
+      let data: unknown;
+      try {
+        data = JSON.parse(row);
+      } catch (err) {
+        console.error(`${where}: not JSON (${(err as Error).message})`);
+        bad++;
+        return;
+      }
+      const res = validateContract(name, data);
+      if (!res.ok) {
+        bad++;
+        for (const e of res.errors) console.error(`${where}: ${e}`);
+      }
+    });
+    if (bad) process.exit(2);
+    console.log(`${opts.validate}: valid ${name}`);
+  });
 
 program.parseAsync(process.argv).catch((err) => {
   console.error(err);

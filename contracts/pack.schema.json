@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "Contract name",
+      "type": "string",
+      "const": "pack"
+    },
+    "version": {
+      "description": "Semver; supported majors: 0",
+      "type": "string",
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "youtube",
+        "tiktok",
+        "instagram",
+        "facebook"
+      ]
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "concept_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "framework_version": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "qa_ref": {
+      "description": "Path to qa.json",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "files": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "video",
+              "cover",
+              "subtitle"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "description": "sha256, lowercase hex",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "role",
+          "path",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "hashtags": {
+      "description": "Without #",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^#\\s]+$"
+      }
+    },
+    "pinned_comment": {
+      "type": "string"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "made_for_kids": {
+          "type": "boolean"
+        },
+        "category": {
+          "type": "string"
+        },
+        "ai_disclosure": {
+          "type": "object",
+          "properties": {
+            "label_on": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "label_on",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "how_made": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cover_time_s": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "made_for_kids",
+        "ai_disclosure",
+        "how_made"
+      ],
+      "additionalProperties": false
+    },
+    "licences": {
+      "description": "Every font, sample, track, model used (ids from registry/licences.json)",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "licence": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "licence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "upload": {
+      "type": "object",
+      "properties": {
+        "planned": {
+          "description": "ISO 8601 time with offset",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-]\\d{2}:\\d{2})))$"
+        },
+        "audience_tz": {
+          "type": "string",
+          "minLength": 1
+        },
+        "home_tz": {
+          "type": "string",
+          "minLength": 1
+        },
+        "video_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uploaded_at": {
+          "anyOf": [
+            {
+              "description": "ISO 8601 time with offset",
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-]\\d{2}:\\d{2})))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "planned",
+        "audience_tz",
+        "home_tz",
+        "video_id",
+        "uploaded_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "platform",
+    "run_id",
+    "concept_id",
+    "framework_version",
+    "qa_ref",
+    "files",
+    "title",
+    "description",
+    "hashtags",
+    "pinned_comment",
+    "settings",
+    "licences",
+    "upload"
+  ],
+  "additionalProperties": false,
+  "$id": "motionforge/pack.schema.json",
+  "title": "pack v0.1.0"
+}
