@@ -1,0 +1,132 @@
+#!/usr/bin/env -S npx tsx
+/**
+ * `mf`: the framework CLI (P-2). Form: `mf <noun> <verb> [args] [--json]`.
+ * Every command returns one envelope (src/cli/envelope.ts) and an exit code from src/core/errors.ts:
+ * 0 ok, 2 user error, 3 gate fail, 4 budget or STOP, 5 tool failure.
+ * The older `mfjs` command (src/cli.ts) stays as it is; its commands move here milestone by milestone.
+ */
+import fs from "node:fs";
+import { Command, CommanderError } from "commander";
+
+import { CONTRACT_NAMES, contractJsonSchema, isContractName, validateContract } from "../contracts/index.js";
+import { MfError } from "../core/errors.js";
+import { runDoctor, type DoctorCheck } from "./doctor.js";
+import { emitError, emitOk, type Output } from "./envelope.js";
+
+const json = process.argv.includes("--json");
+
+/** Run a command body; set the exit code from its result or error. */
+function act(out: Output, body: () => unknown): void {
+  try {
+    process.exitCode = emitOk(out, body());
+  } catch (err) {
+    const data = err instanceof MfError && "data" in err ? (err as MfError & { data: unknown }).data : null;
+    process.exitCode = emitError(out, err, data);
+  }
+}
+
+function withData(err: MfError, data: unknown): MfError {
+  return Object.assign(err, { data });
+}
+
+export function buildProgram(): Command {
+  const program = new Command("mf")
+    .description("motionforge framework CLI: mf <noun> <verb> [--json]")
+    .option("--json", "print one JSON envelope {ok, data, error} on stdout")
+    .exitOverride()
+    .configureOutput({ writeErr: () => {}, writeOut: (s) => process.stdout.write(s) });
+
+  program
+    .command("doctor")
+    .description("Check that this machine can render (tools, env lock, fonts, audio assets, studio folder)")
+    .option("--json", "JSON envelope")
+    .action(() => {
+      const text = (d: { checks: DoctorCheck[]; studio: string }) =>
+        d.checks.map((c) => `${c.ok ? "ok  " : "FAIL"} ${c.id.padEnd(12)} ${c.value}${c.hint ? `\n     hint: ${c.hint}` : ""}`).join("\n");
+      act({ json, text }, () => {
+        const res = runDoctor();
+        if (!res.ok) {
+          const bad = res.checks.filter((c) => !c.ok);
+          throw withData(
+            new MfError("E_DOCTOR_FAILED", `${bad.length} check(s) failed: ${bad.map((c) => c.id).join(", ")}`, bad[0]!.hint ?? "see the failed checks"),
+            res
+          );
+        }
+        return res;
+      });
+    });
+
+  const contract = program.command("contract").description("Contracts: list, describe, validate");
+
+  contract
+    .command("list")
+    .option("--json", "JSON envelope")
+    .action(() => act({ json, text: (d: { contracts: string[] }) => d.contracts.join("\n") }, () => ({ contracts: [...CONTRACT_NAMES] })));
+
+  const known = (name: string) => {
+    if (!isContractName(name)) {
+      throw new MfError("E_CONTRACT_UNKNOWN", `no contract "${name}"`, `use one of: ${CONTRACT_NAMES.join(", ")}`);
+    }
+    return name;
+  };
+
+  contract
+    .command("describe")
+    .argument("<name>", "contract name")
+    .option("--json", "JSON envelope")
+    .action((name: string) => act({ json, text: (d) => JSON.stringify(d.schema) }, () => ({ contract: name, schema: contractJsonSchema(known(name)) })));
+
+  contract
+    .command("validate")
+    .argument("<name>", "contract name")
+    .argument("<file>", "a .json file, or a .jsonl file checked row by row")
+    .option("--json", "JSON envelope")
+    .action((name: string, file: string) =>
+      act({ json, text: (d) => (d.errors.length ? d.errors.join("\n") : `${file}: valid ${name} (${d.rows} row(s))`) }, () => {
+        const c = known(name);
+        if (!fs.existsSync(file)) throw new MfError("E_FILE_NOT_FOUND", `${file} does not exist`, "check the path");
+        const text = fs.readFileSync(file, "utf-8");
+        const rows = file.endsWith(".jsonl") ? text.split("\n").filter((l) => l.trim()) : [text];
+        const errors: string[] = [];
+        rows.forEach((row, i) => {
+          const where = rows.length > 1 ? `${file}:${i + 1}` : file;
+          let data: unknown;
+          try {
+            data = JSON.parse(row);
+          } catch (err) {
+            errors.push(`${where}: not JSON (${(err as Error).message})`);
+            return;
+          }
+          const res = validateContract(c, data);
+          if (!res.ok) errors.push(...res.errors.map((e) => `${where}: ${e}`));
+        });
+        const result = { contract: c, file, rows: rows.length, errors };
+        if (errors.length) {
+          throw withData(new MfError("E_CONTRACT_INVALID", `${errors.length} problem(s) in ${file}`, errors[0]!), result);
+        }
+        return result;
+      })
+    );
+
+  return program;
+}
+
+async function main(): Promise<void> {
+  const program = buildProgram();
+  try {
+    await program.parseAsync(process.argv);
+  } catch (err) {
+    if (err instanceof CommanderError) {
+      // --help and --version are not errors.
+      if (err.code === "commander.helpDisplayed" || err.code === "commander.version" || err.code === "commander.help") {
+        process.exitCode = 0;
+        return;
+      }
+      process.exitCode = emitError({ json }, new MfError("E_USAGE", err.message.replace(/^error: /, ""), "run `mf --help` or `mf <command> --help`"));
+      return;
+    }
+    process.exitCode = emitError({ json }, err);
+  }
+}
+
+main();

@@ -9,7 +9,8 @@
     "npm": "10.9.8"
   },
   "bin": {
-    "mfjs": "./src/cli.ts"
+    "mfjs": "./src/cli.ts",
+    "mf": "./src/cli/mf.ts"
   },
   "scripts": {
     "dev": "vite",
@@ -19,6 +20,7 @@
     "pretest": "tsx scripts/setup-audio-assets.ts",
     "test": "vitest run",
     "mfjs": "tsx src/cli.ts",
+    "mf": "tsx src/cli/mf.ts",
     "setup-audio": "tsx scripts/setup-audio-assets.ts",
     "env:lock": "tsx scripts/env-lock.ts",
     "licences": "tsx scripts/licences.ts",
