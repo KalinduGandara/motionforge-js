@@ -1,4 +1,5 @@
 import type { MotionScene, SceneContext, SceneSnapshot } from "./types.js";
+import { resolveSceneParams, type SceneParamsOf } from "./params.js";
 import {
   drawGlossySphere,
   drawLuminousRing,
@@ -35,14 +36,14 @@ function wrapAngle(a: number): number {
 }
 
 /**
- * Escape 12 Spinning Rings:
- * One ball bounces inside 12 concentric rotating rings, each with a gap. Whenever it
+ * Escape N Spinning Rings (N = params.rings, 12 on the live Short):
+ * One ball bounces inside N concentric rotating rings, each with a gap. Whenever it
  * finds a gap, that ring shatters. The scene is complete once the ball escapes ALL rings.
  */
 export class EscapeRingsScene implements MotionScene {
   readonly id = "escape-rings";
-  readonly title = "Escape 12 Spinning Rings";
-  readonly defaultHook = "Can one ball escape **ALL 12** rings?";
+  readonly title: string;
+  readonly defaultHook: string;
   readonly accentColor = "#22D3EE";
   readonly defaultAudio = {
     mode: "stem-slice" as const,
@@ -51,7 +52,8 @@ export class EscapeRingsScene implements MotionScene {
     foleyKit: "wood-knock" as const,
   };
 
-  private readonly RINGS = 12;
+  private readonly p: SceneParamsOf<"escape-rings">;
+  private readonly RINGS: number;
   private ctx!: SceneContext;
   private rings: RingState[] = [];
   private ballR = 11;
@@ -69,10 +71,17 @@ export class EscapeRingsScene implements MotionScene {
   private lastMelody = -1;
   private lastFoley = -1;
 
+  constructor(params: Record<string, unknown> = {}) {
+    this.p = resolveSceneParams(this.id, params) as SceneParamsOf<"escape-rings">;
+    this.RINGS = this.p.rings;
+    this.title = `Escape ${this.RINGS} Spinning Rings`;
+    this.defaultHook = `Can one ball escape **ALL ${this.RINGS}** rings?`;
+  }
+
   setup(ctx: SceneContext): void {
     this.ctx = ctx;
-    const gap = Number(ctx.config.sceneParams.gapRad ?? 1.5);
-    this.speed0 = Number(ctx.config.sceneParams.ballSpeed ?? 760);
+    const gap = this.p.gapRad;
+    this.speed0 = this.p.ballSpeed;
     for (let i = 0; i < this.RINGS; i++) {
       this.rings.push({
         radius: 70 + 30 * i,

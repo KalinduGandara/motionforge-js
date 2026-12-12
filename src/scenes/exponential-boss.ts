@@ -1,4 +1,5 @@
 import type { MotionScene, SceneContext, SceneSnapshot } from "./types.js";
+import { resolveSceneParams, type SceneParamsOf } from "./params.js";
 import {
   drawGlossySphere,
   drawRibbonTrail,
@@ -35,6 +36,8 @@ interface CrackLine {
   branchAngle: number;
 }
 
+const HP_VALUES = { million: 1_000_000, billion: 1_000_000_000, trillion: 1_000_000_000_000 } as const;
+
 function formatCompact(n: number): string {
   if (n >= 1e12) return `${(n / 1e12).toFixed(2)}T`;
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
@@ -51,8 +54,8 @@ function formatCompact(n: number): string {
  */
 export class ExponentialBossScene implements MotionScene {
   readonly id = "exponential-boss";
-  readonly title = "2ⁿ vs. Shrinking Trillion";
-  readonly defaultHook = "Can **2ⁿ** shatter a shrinking **TRILLION**?";
+  readonly title: string;
+  readonly defaultHook: string;
   readonly accentColor = "#F59E0B";
   readonly defaultAudio = {
     mode: "stem-slice" as const,
@@ -62,8 +65,12 @@ export class ExponentialBossScene implements MotionScene {
   };
 
   private ctx!: SceneContext;
-  private readonly initialHp = 1_000_000_000_000;
-  private readonly maxHits = 40; // sum_{k=0..39} 2^k = 2^40 - 1 = 1,099,511,627,775 > 1T
+  private readonly p: SceneParamsOf<"exponential-boss">;
+  private readonly initialHp: number;
+  /** Hits that always kill: sum_{k=0..n-1} 2^k = 2^n - 1 >= hp (40 for a trillion). */
+  private readonly maxHits: number;
+  /** "TRILLION", "BILLION" or "MILLION". */
+  private readonly hpWord: string;
 
   private boxHalf = 370;
   private stageOffsetY = -65;
@@ -91,6 +98,16 @@ export class ExponentialBossScene implements MotionScene {
   private shards: ImpactShard[] = [];
   private cracks: CrackLine[] = [];
   private tick = 0;
+
+  constructor(params: Record<string, unknown> = {}) {
+    this.p = resolveSceneParams(this.id, params) as SceneParamsOf<"exponential-boss">;
+    this.initialHp = HP_VALUES[this.p.hp];
+    this.maxHits = Math.ceil(Math.log2(this.initialHp + 1));
+    this.hpWord = this.p.hp.toUpperCase();
+    const cap = this.p.hp.charAt(0).toUpperCase() + this.p.hp.slice(1);
+    this.title = `2ⁿ vs. Shrinking ${cap}`;
+    this.defaultHook = `Can **2ⁿ** shatter a shrinking **${this.hpWord}**?`;
+  }
 
   setup(ctx: SceneContext): void {
     this.ctx = ctx;
@@ -126,7 +143,7 @@ export class ExponentialBossScene implements MotionScene {
       y: ctx.rng.range(110, 190),
     };
     const sAng = Math.atan2(this.bossPos.y - this.strikerPos.y, this.bossPos.x - this.strikerPos.x) + ctx.rng.range(-0.22, 0.22);
-    this.strikerVel = { x: Math.cos(sAng) * 620, y: Math.sin(sAng) * 620 };
+    this.strikerVel = { x: Math.cos(sAng) * this.p.strikerSpeed, y: Math.sin(sAng) * this.p.strikerSpeed };
   }
 
   step(dt: number, simTime: number): void {
@@ -451,7 +468,7 @@ export class ExponentialBossScene implements MotionScene {
       if (this.bossR >= 74) {
         ctx.font = `800 ${Math.round(34 * labelScale)}px "Outfit", sans-serif`;
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillText("TRILLION", this.bossPos.x, this.bossPos.y - 16 * labelScale);
+        ctx.fillText(this.hpWord, this.bossPos.x, this.bossPos.y - 16 * labelScale);
 
         ctx.font = `700 ${Math.round(18 * labelScale)}px "JetBrains Mono", monospace`;
         ctx.fillStyle = "#FEF08A";
@@ -476,7 +493,7 @@ export class ExponentialBossScene implements MotionScene {
       ctx.font = '700 28px "JetBrains Mono", monospace';
       ctx.fillStyle = "#F8FAFC";
       ctx.shadowBlur = 0;
-      ctx.fillText(`2^${this.hitCount} DESTROYED 1 TRILLION`, 0, 38);
+      ctx.fillText(`2^${this.hitCount} DESTROYED 1 ${this.hpWord}`, 0, 38);
       ctx.restore();
     }
 

@@ -1,4 +1,5 @@
 import type { MotionScene, SceneContext, SceneSnapshot } from "./types.js";
+import { resolveSceneParams, type SceneParamsOf } from "./params.js";
 import {
   drawGlossySphere,
   drawLuminousRing,
@@ -41,14 +42,14 @@ function wrapAngle(a: number): number {
 
 /**
  * Last Orb Standing (Luminous Kinetic Atelier):
- * 36 numbered 3D glossy jewel-orbs bounce inside a luminous rotating chrono-ring
+ * N numbered 3D glossy jewel-orbs (params.orbs, 36 on the live Short) bounce inside a luminous rotating chrono-ring
  * with a single escape portal. Escaped orbs drop into a frosted elimination dock
  * below until only ONE champion orb survives inside.
  */
 export class OrbSurvivorScene implements MotionScene {
   readonly id = "orb-survivor";
   readonly title = "Last Orb Standing";
-  readonly defaultHook = "Pick a number **1–36** — who survives last?";
+  readonly defaultHook: string;
   readonly accentColor = "#F472B6";
   readonly defaultAudio = {
     mode: "stem-slice" as const,
@@ -58,7 +59,8 @@ export class OrbSurvivorScene implements MotionScene {
   };
 
   private ctx!: SceneContext;
-  private readonly totalOrbs = 36;
+  private readonly totalOrbs: number;
+  private readonly ringSpeed: number;
   private orbs: ArenaOrb[] = [];
   private sparks: Spark[] = [];
 
@@ -82,6 +84,13 @@ export class OrbSurvivorScene implements MotionScene {
   private complete = false;
   private lastMelody = -1;
   private lastFoley = -1;
+
+  constructor(params: Record<string, unknown> = {}) {
+    const p = resolveSceneParams(this.id, params) as SceneParamsOf<"orb-survivor">;
+    this.totalOrbs = p.orbs;
+    this.ringSpeed = p.ringSpeed;
+    this.defaultHook = `Pick a number **1–${this.totalOrbs}** — who survives last?`;
+  }
 
   setup(ctx: SceneContext): void {
     this.ctx = ctx;
@@ -116,10 +125,10 @@ export class OrbSurvivorScene implements MotionScene {
 
     this.gapCenter = ctx.rng.range(-Math.PI, Math.PI);
     this.gapHalf = 0.24;
-    this.omega = 1.55;
+    this.omega = this.ringSpeed;
 
     const orbR = 23;
-    // Arrange 36 orbs in concentric rings inside the arena with slight random velocities
+    // 36 slots in concentric rings (the layout maximum); orbs fill them from the centre out.
     const slots: Array<{ x: number; y: number }> = [];
     const ringCounts = [1, 6, 12, 17];
     const ringRadii = [0, 56, 114, 174];
@@ -136,7 +145,7 @@ export class OrbSurvivorScene implements MotionScene {
       }
     }
 
-    // Shuffle numbers 1..36 across slots
+    // Shuffle numbers 1..N across slots
     const ids = Array.from({ length: this.totalOrbs }, (_, i) => i + 1);
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(ctx.rng.next() * (i + 1));

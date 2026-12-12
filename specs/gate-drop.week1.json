@@ -1,0 +1,8 @@
+{
+  "scene": "gate-drop",
+  "note": "Week 1 Short (upload 15 Dec 2026), release 2026-12-12_gate-drop: seed 7, 30 s.",
+  "aspect": "9:16",
+  "seed": 7,
+  "durationSec": 30,
+  "params": { "gates": 25, "limitSec": 25 }
+}

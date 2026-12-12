@@ -1,4 +1,5 @@
 import type { MotionScene, SceneContext, SceneSnapshot } from "./types.js";
+import { resolveSceneParams, type SceneParamsOf } from "./params.js";
 import {
   drawGlossySphere,
   drawRibbonTrail,
@@ -161,8 +162,8 @@ export class GateDropScene implements MotionScene {
     foleyKit: "wood-knock" as const,
   };
 
-  private gatesN = 25;
-  private limit = 25;
+  private readonly gatesN: number;
+  private readonly limit: number;
   get defaultHook(): string {
     return `Can 1 ball pass **${this.gatesN} gates** in ${this.limit} seconds?`;
   }
@@ -183,10 +184,14 @@ export class GateDropScene implements MotionScene {
   private finishTime = 0;
   private lastFoley = -1;
 
+  constructor(params: Record<string, unknown> = {}) {
+    const p = resolveSceneParams(this.id, params) as SceneParamsOf<"gate-drop">;
+    this.gatesN = p.gates;
+    this.limit = p.limitSec;
+  }
+
   setup(ctx: SceneContext): void {
     this.ctx = ctx;
-    this.gatesN = Number(ctx.config.sceneParams.gates ?? 25);
-    this.limit = Number(ctx.config.sceneParams.limitSec ?? 25);
     const params: GateCourseParams = {
       gates: this.gatesN,
       spacing: 190,

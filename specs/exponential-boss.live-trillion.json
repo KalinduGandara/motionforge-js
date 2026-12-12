@@ -1,0 +1,7 @@
+{
+  "scene": "exponential-boss",
+  "note": "Live Short 'Can 2^n Shatter a Shrinking TRILLION?'. The 2026-12-12 duplicate render used seed 42 (not checked against the live file).",
+  "aspect": "9:16",
+  "durationSec": 30,
+  "params": { "hp": "trillion", "strikerSpeed": 620 }
+}

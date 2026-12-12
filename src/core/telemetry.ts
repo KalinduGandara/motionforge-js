@@ -27,6 +27,8 @@ export interface SceneTelemetry {
   framework?: FrameworkVersion;
   channelFrame?: boolean;
   sceneId: string;
+  /** Checked scene params with defaults filled (SCE-1); only on scenes with a param schema. */
+  sceneParams?: Record<string, unknown>;
   title: string;
   accentColor: string;
   seed: number;

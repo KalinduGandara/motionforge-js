@@ -9,9 +9,49 @@ import { masterFinalMp4 } from "./audio/mastering.js";
 import { getFrameworkVersion } from "./core/framework-version.js";
 import { exportSimulation } from "./render/exporter.js";
 import { createScene, listScenes } from "./scenes/index.js";
+import {
+  SceneParamError,
+  loadSceneSpecFile,
+  parseSetArgs,
+  resolveSceneParams,
+  type SceneSpecFile,
+} from "./scenes/params.js";
 import { CONTRACT_NAMES, contractJsonSchema, isContractName, validateContract } from "./contracts/index.js";
 
 const program = new Command();
+
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
+/**
+ * Scene id + checked params from the argument, --spec and --set (SCE-1).
+ * --set wins over the spec's params; an argument must match the spec's scene.
+ */
+function resolveSceneInput(
+  argId: string | undefined,
+  opts: { set: string[]; spec?: string }
+): { sceneId: string; params: Record<string, unknown>; spec?: SceneSpecFile } {
+  const spec = opts.spec ? loadSceneSpecFile(opts.spec) : undefined;
+  if (argId && spec && argId !== spec.scene) {
+    throw new SceneParamError(
+      "E_SPEC_INVALID",
+      `scene '${argId}' does not match the spec's scene '${spec.scene}'`,
+      "leave out the scene argument when you pass --spec"
+    );
+  }
+  const sceneId = argId ?? spec?.scene;
+  if (!sceneId) {
+    throw new SceneParamError("E_SPEC_INVALID", "no scene given", "pass a scene id or --spec <file>");
+  }
+  const params = resolveSceneParams(sceneId, { ...(spec?.params ?? {}), ...parseSetArgs(opts.set) });
+  return { sceneId, params, spec };
+}
+
+/** A CLI value the user typed wins; else the spec's value; else the option default. */
+function pick<T>(cmd: Command, key: string, cliValue: T, specValue: T | undefined): T {
+  return cmd.getOptionValueSource(key) === "cli" || specValue === undefined ? cliValue : specValue;
+}
 
 program
   .name("mfjs")
@@ -28,18 +68,22 @@ program
 program
   .command("find")
   .description("Run SimulationFinder to pick the optimal seed for true arena fullness")
-  .argument("<sceneId>", "Scene identifier")
+  .argument("[sceneId]", "Scene identifier (or use --spec)")
+  .option("--set <key=value>", "Scene param, repeatable (see errors for valid keys)", collect, [])
+  .option("--spec <file>", "Scene spec JSON (specs/*.json); its params, then --set on top")
   .option("-s, --seed <number>", "Starting seed", "42")
   .option("-c, --candidates <number>", "Candidate seeds to test", "6")
   .option("-d, --duration <number>", "Max duration seconds", "30")
-  .action(async (sceneId: string, opts: { seed: string; candidates: string; duration: string }) => {
-    const sample = createScene(sceneId);
+  .action(async (argId: string | undefined, opts: { seed: string; candidates: string; duration: string; set: string[]; spec?: string }) => {
+    const { sceneId, params } = resolveSceneInput(argId, opts);
+    const sample = createScene(sceneId, params);
     const cfg = RenderConfigSchema.parse({
       seed: Number(opts.seed),
       maxDurationSec: Number(opts.duration),
       audio: sample.defaultAudio ?? {},
+      sceneParams: params,
     });
-    const res = await findBestSeed(() => createScene(sceneId), cfg, {
+    const res = await findBestSeed(() => createScene(sceneId, params), cfg, {
       candidateCount: Number(opts.candidates),
       targetMinSec: 18,
       targetMaxSec: 28,
@@ -50,7 +94,9 @@ program
 program
   .command("render")
   .description("Render a single scene (Skia MSAA + Studio -14 LUFS audio + optional HyperFrames polish)")
-  .argument("<sceneId>", "Scene identifier")
+  .argument("[sceneId]", "Scene identifier (or use --spec)")
+  .option("--set <key=value>", "Scene param, repeatable, e.g. --set rings=10 (see errors for valid keys)", collect, [])
+  .option("--spec <file>", "Scene spec JSON (specs/*.json): scene, aspect, seed, durationSec, params")
   .option("-a, --aspect <aspect>", "Target aspect: 9:16 | 16:9", "9:16")
   .option("-s, --seed <number>", "Deterministic seed (omit to auto-find)")
   .option("-f, --fps <number>", "Frame rate", "60")
@@ -63,8 +109,10 @@ program
   .option("-o, --output <path>", "Output MP4 path", "output/scene.mp4")
   .action(
     async (
-      sceneId: string,
+      argId: string | undefined,
       opts: {
+        set: string[];
+        spec?: string;
         aspect: "9:16" | "16:9";
         seed?: string;
         fps: string;
@@ -74,9 +122,14 @@ program
         supersample: string;
         outro?: boolean;
         output: string;
-      }
+      },
+      cmd: Command
     ) => {
-      const sample = createScene(sceneId);
+      const { sceneId, params, spec } = resolveSceneInput(argId, opts);
+      opts.aspect = pick(cmd, "aspect", opts.aspect, spec?.aspect);
+      opts.duration = pick(cmd, "duration", opts.duration, spec?.durationSec?.toString());
+      opts.seed = pick(cmd, "seed", opts.seed, spec?.seed?.toString());
+      const sample = createScene(sceneId, params);
       const isPortrait = opts.aspect === "9:16";
       const width = isPortrait ? 1080 : 1920;
       const height = isPortrait ? 1920 : 1080;
@@ -90,8 +143,9 @@ program
           maxDurationSec: Number(opts.duration),
           seed,
           audio: sample.defaultAudio ?? {},
+          sceneParams: params,
         });
-        const found = await findBestSeed(() => createScene(sceneId), probeCfg, {
+        const found = await findBestSeed(() => createScene(sceneId, params), probeCfg, {
           candidateCount: 5,
           targetMinSec: 17,
           targetMaxSec: 28,
@@ -107,12 +161,13 @@ program
         seed,
         supersample: Number(opts.supersample),
         audio: sample.defaultAudio ?? {},
+        sceneParams: params,
       });
 
       const outAbs = path.resolve(opts.output);
       const directExport = opts.rawOnly || (isPortrait && sample.loopPeriodSec !== undefined);
       const rawMp4 = directExport ? outAbs : outAbs.replace(/\.mp4$/i, ".raw.mp4");
-      const scene = createScene(sceneId);
+      const scene = createScene(sceneId, params);
       const exp = await exportSimulation(scene, cfg, rawMp4, {
         onProgress: (t, est, fill) => {
           console.error(`[render:${sceneId}] t=${t.toFixed(1)}s / ${est}s | fill=${Math.round(fill * 100)}%`);
@@ -372,6 +427,10 @@ program
   });
 
 program.parseAsync(process.argv).catch((err) => {
+  if (err instanceof SceneParamError) {
+    console.error(`error ${err.code}: ${err.message}\nhint: ${err.hint}`);
+    process.exit(2);
+  }
   console.error(err);
   process.exit(1);
 });

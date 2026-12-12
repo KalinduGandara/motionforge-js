@@ -1,0 +1,7 @@
+{
+  "scene": "block-race",
+  "note": "Live Short 'Can Doubling Catch 20 Balls in a Brick Race?' (DFLOJnzGIgo). Seed not recorded.",
+  "aspect": "9:16",
+  "durationSec": 30,
+  "params": { "rival": 20, "rounds": 9, "roundSec": 2.6, "ballSpeed": 690 }
+}

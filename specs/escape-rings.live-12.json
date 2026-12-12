@@ -1,0 +1,7 @@
+{
+  "scene": "escape-rings",
+  "note": "Live Short 'Can 1 Ball Escape 12 Spinning Rings?' (wkpGz7Zw30Q). Same scene settings; the live seed is not recorded (file on the Windows laptop), so the seed is searched.",
+  "aspect": "9:16",
+  "durationSec": 30,
+  "params": { "rings": 12, "gapRad": 1.5, "ballSpeed": 760 }
+}

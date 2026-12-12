@@ -269,6 +269,7 @@ export async function exportSimulation(
     framework: getFrameworkVersion(),
     channelFrame: isPortrait,
     sceneId: scene.id,
+    ...(Object.keys(config.sceneParams).length > 0 ? { sceneParams: config.sceneParams } : {}),
     title: scene.title,
     accentColor: scene.accentColor,
     seed: config.seed,

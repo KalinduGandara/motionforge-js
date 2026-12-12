@@ -1,0 +1,7 @@
+{
+  "scene": "escape-rings",
+  "note": "Variant: 10 rings (SCE-1 acceptance example).",
+  "aspect": "9:16",
+  "durationSec": 30,
+  "params": { "rings": 10 }
+}

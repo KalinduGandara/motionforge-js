@@ -2,6 +2,7 @@ import { RapierWorld, type BallBody } from "../physics/rapier-world.js";
 import type { Canvas2DLike } from "../render/renderer.js";
 import { theme } from "../render/channel-theme.js";
 import type { MotionScene, SceneContext, SceneSnapshot } from "./types.js";
+import { resolveSceneParams, type SceneParamsOf } from "./params.js";
 
 const cols = 14;
 const rows = 22;
@@ -10,8 +11,6 @@ const cellH = 17;
 const boardW = cols * cellW;
 const top = -265;
 const floor = 310;
-const roundSeconds = 2.6;
-const lastRound = 9;
 const boardCenters = [-185, 185];
 
 interface Brick { x: number; y: number; row: number; side: number }
@@ -19,8 +18,8 @@ interface Flash { x: number; y: number; side: number; time: number }
 
 export class BlockRaceScene implements MotionScene {
   readonly id = "block-race";
-  readonly title = "Doubling vs Twenty";
-  readonly defaultHook = "Can doubling catch 20?";
+  readonly title: string;
+  readonly defaultHook: string;
   readonly accentColor = theme.cyan;
   readonly defaultAudio = { mode: "midi-note" as const, instrument: "kalimba" as const };
   private ctx!: SceneContext;
@@ -32,6 +31,16 @@ export class BlockRaceScene implements MotionScene {
   private round = 0;
   private complete = false;
   private lastTone = -1;
+  private readonly p: SceneParamsOf<"block-race">;
+  /** "Twenty" for the live 20-ball race, else the number. */
+  private readonly rivalName: string;
+
+  constructor(params: Record<string, unknown> = {}) {
+    this.p = resolveSceneParams(this.id, params) as SceneParamsOf<"block-race">;
+    this.rivalName = this.p.rival === 20 ? "Twenty" : String(this.p.rival);
+    this.title = `Doubling vs ${this.rivalName}`;
+    this.defaultHook = `Can doubling catch ${this.p.rival}?`;
+  }
 
   async setup(ctx: SceneContext) {
     this.ctx = ctx;
@@ -59,7 +68,7 @@ export class BlockRaceScene implements MotionScene {
     for (const ball of this.balls) this.world.removeBall(ball);
     this.balls = [];
     this.round = round;
-    const count = [2 ** round, 20];
+    const count = [2 ** round, this.p.rival];
     // A matched sequence of launch angles and positions for both boards.
     for (let i = 0; i < Math.max(...count); i++) {
       const offset = this.ctx.rng.range(-boardW * 0.45, boardW * 0.45);
@@ -67,8 +76,8 @@ export class BlockRaceScene implements MotionScene {
       const y = top + this.ctx.rng.range(16, 55);
       for (const [side, cx] of boardCenters.entries()) {
         if (i >= count[side]) continue;
-        const ball = this.world.addBall({ x: cx + offset, y, vx: 690 * Math.sin(angle),
-          vy: 690 * Math.cos(angle), radius: 4.1, friction: 0, restitution: 1,
+        const ball = this.world.addBall({ x: cx + offset, y, vx: this.p.ballSpeed * Math.sin(angle),
+          vy: this.p.ballSpeed * Math.cos(angle), radius: 4.1, friction: 0, restitution: 1,
           linearDamping: 0, userData: side });
         // Pass through other balls, collide with all fixed geometry.
         ball.collider.setCollisionGroups((2 << 16) | 1);
@@ -80,8 +89,8 @@ export class BlockRaceScene implements MotionScene {
   step(dt: number, time: number) {
     this.flashes = this.flashes.filter(f => time - f.time < 0.24);
     if (this.complete) return;
-    const next = 1 + Math.floor(time / roundSeconds);
-    if (next > lastRound) { this.complete = true; return; }
+    const next = 1 + Math.floor(time / this.p.roundSec);
+    if (next > this.p.rounds) { this.complete = true; return; }
     if (next !== this.round) this.launchRound(next);
     for (const pair of this.world.step(dt)) {
       if (!pair.started) continue;
@@ -113,7 +122,7 @@ export class BlockRaceScene implements MotionScene {
     for (const [side, x] of boardCenters.entries()) {
       c.fillStyle = colors[side];
       c.font = '700 34px "Outfit", sans-serif';
-      c.fillText(side ? "20 BALLS" : `${2 ** this.round} BALLS`, x, top - 23);
+      c.fillText(side ? `${this.p.rival} BALLS` : `${2 ** this.round} BALLS`, x, top - 23);
       c.font = '700 19px "JetBrains Mono", monospace';
       c.fillText(side ? "CONSTANT" : "DOUBLING", x, top - 64);
       c.fillStyle = "#111E2D";
@@ -148,7 +157,7 @@ export class BlockRaceScene implements MotionScene {
 
   getSnapshot(): SceneSnapshot {
     const [a, b] = this.remaining;
-    const winner = a === b ? "Tie game" : a < b ? "Doubling wins" : "Twenty wins";
+    const winner = a === b ? "Tie game" : a < b ? "Doubling wins" : `${this.rivalName} wins`;
     return { fillRatio: 1 - Math.min(a, b) / (rows * cols), count: this.balls.length,
       metricLabel: this.complete ? winner : `Round ${this.round}  /  Blocks left below`,
       isComplete: this.complete, climaxReached: this.complete };

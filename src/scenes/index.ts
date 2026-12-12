@@ -22,15 +22,17 @@ import { PrismSpiralScene } from "./prism-spiral.js";
 import { SpirographBloomScene } from "./spirograph-bloom.js";
 import { SwarmRaceScene } from "./swarm-race.js";
 import type { MotionScene } from "./types.js";
+import { resolveSceneParams } from "./params.js";
 
-export type SceneFactory = () => MotionScene;
+/** Params are already checked by resolveSceneParams (scenes without a schema get {}). */
+export type SceneFactory = (params: Record<string, unknown>) => MotionScene;
 
 export const SCENE_REGISTRY: Record<string, SceneFactory> = {
   "hollow-sphere": () => new OpticalSurfaceScene(HOLLOW_SPHERE),
   "folded-rainbow-ribbon": () => new OpticalSurfaceScene(FOLDED_RIBBON),
   "rps-arena": () => new RpsArenaScene(),
   "gear-pinch": () => new GearPinchScene(),
-  "block-race": () => new BlockRaceScene(),
+  "block-race": (p) => new BlockRaceScene(p),
   "katana-slicer": () => new KatanaSlicerScene(),
   "hydraulic-press": () => new HydraulicPressScene(),
   "coffee-caustic": () => new CoffeeCausticScene(),
@@ -40,31 +42,32 @@ export const SCENE_REGISTRY: Record<string, SceneFactory> = {
   "growing-ball": () => new GrowingBallScene(),
   "pendulum-wave": () => new PendulumWaveScene(),
   "galton-board": () => new GaltonBoardScene(),
-  "escape-rings": () => new EscapeRingsScene(),
+  "escape-rings": (p) => new EscapeRingsScene(p),
   "polygon-evolution": () => new PolygonEvolutionScene(),
   "chaos-pendulums": () => new ChaosPendulumsScene(),
   "spirograph-bloom": () => new SpirographBloomScene(),
   "hourglass-pour": () => new HourglassPourScene(),
   "prism-spiral": () => new PrismSpiralScene(),
-  "orb-survivor": () => new OrbSurvivorScene(),
-  "exponential-boss": () => new ExponentialBossScene(),
+  "orb-survivor": (p) => new OrbSurvivorScene(p),
+  "exponential-boss": (p) => new ExponentialBossScene(p),
   "swarm-race": () => new SwarmRaceScene(),
-  "gate-drop": () => new GateDropScene(),
+  "gate-drop": (p) => new GateDropScene(p),
 };
 
-export function createScene(sceneId: string): MotionScene {
+/** Creates a scene; params are checked against its schema (SCE-1) and throw SceneParamError when bad. */
+export function createScene(sceneId: string, params: Record<string, unknown> = {}): MotionScene {
   const factory = SCENE_REGISTRY[sceneId];
   if (!factory) {
     throw new Error(
       `Unknown motionforge-js scene '${sceneId}'. Available: ${Object.keys(SCENE_REGISTRY).join(", ")}`
     );
   }
-  return factory();
+  return factory(resolveSceneParams(sceneId, params));
 }
 
 export function listScenes(): Array<{ id: string; title: string; defaultHook: string; accentColor: string }> {
   return Object.values(SCENE_REGISTRY).map((fn) => {
-    const s = fn();
+    const s = fn({});
     return {
       id: s.id,
       title: s.title,
