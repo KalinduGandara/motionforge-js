@@ -20,7 +20,8 @@
     "test": "vitest run",
     "mfjs": "tsx src/cli.ts",
     "setup-audio": "tsx scripts/setup-audio-assets.ts",
-    "env:lock": "tsx scripts/env-lock.ts"
+    "env:lock": "tsx scripts/env-lock.ts",
+    "licences": "tsx scripts/licences.ts"
   },
   "dependencies": {
     "@dimforge/rapier2d-deterministic-compat": "0.21.0",
