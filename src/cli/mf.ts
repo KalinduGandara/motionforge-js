@@ -15,6 +15,7 @@ import { listScenes } from "../scenes/index.js";
 import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
 import { auditGaps, loadState, readAudit, resumeRun, runDir, startRun, type RunResult, type RunState } from "../run/orchestrator.js";
 import { RUN_STAGES } from "../run/stages.js";
+import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel, type NoveltyResult } from "../concept/novelty.js";
 import { runDoctor, type DoctorCheck } from "./doctor.js";
 import { emitError, emitOk, type Output } from "./envelope.js";
 
@@ -27,6 +28,15 @@ async function act(out: Output, body: () => unknown): Promise<void> {
   } catch (err) {
     const data = err instanceof MfError && "data" in err ? (err as MfError & { data: unknown }).data : null;
     process.exitCode = emitError(out, err, data);
+  }
+}
+
+function readJsonFile(file: string): unknown {
+  if (!fs.existsSync(file)) throw new MfError("E_FILE_NOT_FOUND", `${file} does not exist`, "check the path");
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf-8"));
+  } catch (err) {
+    throw new MfError("E_JSON_PARSE", `${file}: ${(err as Error).message}`, "fix the JSON syntax");
   }
 }
 
@@ -132,6 +142,38 @@ export function buildProgram(): Command {
         return result;
       })
     );
+
+  const novelty = program.command("novelty").description("Novelty gate: check a scene's concept against the channel's concept register");
+
+  novelty
+    .command("check")
+    .description("Fail (exit 3) when the scene's concept is a near copy of a recent video or its mechanism cluster is too big")
+    .argument("<scene>", "scene.json with a `concept` field")
+    .option("--channel <file>", "channel.json; its concept_register gives the register path")
+    .option("--register <file>", "concepts.jsonl to use (instead of --channel)")
+    .option("--json", "JSON envelope")
+    .action((sceneFile: string, o: { channel?: string; register?: string }) => {
+      const text = (d: NoveltyResult & { register: string }) => {
+        const lines = [d.ok ? "PASS novelty gate" : "FAIL novelty gate", ...d.failures.map((f) => `  ${f}`)];
+        if (d.suggestions.length) lines.push("suggestions:", ...d.suggestions.map((s) => `  ${s}`));
+        lines.push(`closest of the last ${d.recent.length}:`, ...d.recent.slice(0, 3).map((m) => `  ${m.concept_id.padEnd(24)} differs on ${m.differ}; same: ${m.same.join(", ") || "-"}`));
+        const c = d.cluster;
+        lines.push(`cluster ${c.mechanism}: ${c.count} of ${c.window} (${Math.round(c.share * 100)}%, limit ${c.limit * 100}%${c.counted ? "" : ", not counted until 10 videos"})`);
+        return lines.join("\n");
+      };
+      act({ json, text }, () => {
+        if (!o.channel === !o.register) throw new MfError("E_USAGE", "give exactly one of --channel or --register", "for example --channel channels/kinetic-loops/channel.json");
+        const regFile = o.register ?? registerFromChannel(o.channel!);
+        const res = validateContract("scene", readJsonFile(sceneFile));
+        if (!res.ok) throw new MfError("E_CONTRACT_INVALID", `${sceneFile}: ${res.errors[0]}`, "fix the scene (see `mf contract describe scene`)");
+        const concept = (res.data as { concept?: Record<string, string> }).concept;
+        if (!concept) throw new MfError("E_CONCEPT_MISSING", `${sceneFile} has no "concept"`, "add concept {mechanism, rule, outcome, look, sound, title_pattern}; tags: registry/concept-axes.json");
+        const vocab = loadVocabulary();
+        const result = { ...checkNovelty(concept as never, loadRegister(regFile, vocab), vocab), register: regFile };
+        if (!result.ok) throw withData(new MfError("E_GATE_FAILED", result.failures[0]!, result.suggestions[0] ?? "change the concept"), result);
+        return result;
+      });
+    });
 
   const run = program.command("run").description("Runs: start, resume, status (one folder per video in <studio>/runs/)");
 

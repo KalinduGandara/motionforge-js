@@ -26,6 +26,8 @@ export const ERROR_CODES = {
   E_RUN_EXISTS: { exit: "user", about: "a run with this id already exists" },
   E_RUN_UNKNOWN: { exit: "user", about: "no run has this id" },
   E_RUN_LOCKED: { exit: "user", about: "another process is running this run now" },
+  E_CONCEPT_MISSING: { exit: "user", about: "the scene has no concept, or the channel has no concept register" },
+  E_CONCEPT_TAG_UNKNOWN: { exit: "user", about: "a concept tag is not in registry/concept-axes.json" },
   // gate fail (3)
   E_GATE_FAILED: { exit: "gate", about: "a gating check failed" },
   // budget or STOP (4)

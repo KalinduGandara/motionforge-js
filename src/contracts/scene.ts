@@ -1,6 +1,7 @@
 /** `scene.json`: what to render (architecture 7.1). v0 is the minimal form; SCE-3 extends it. */
 import { z } from "zod/v4";
 import { header, Scalar } from "./common.js";
+import { ConceptAxesSchema } from "./concept.js";
 
 export const SceneSchema = z
   .strictObject({
@@ -21,6 +22,7 @@ export const SceneSchema = z
     fps: z.int().min(24).max(240).default(60),
     duration_s: z.number().positive().max(3600).describe("Max duration in seconds"),
     theme: z.string().min(1).describe("Theme id"),
+    concept: ConceptAxesSchema.optional().describe("Fingerprint for the novelty gate (ANA-2); `mf novelty check` needs it"),
   })
   .refine((s) => (s.seed === undefined) !== (s.seed_search === undefined), {
     message: "give exactly one of seed or seed_search",

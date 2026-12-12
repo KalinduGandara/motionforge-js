@@ -1,0 +1,9 @@
+{
+  "_comment": "Allowed tags per concept axis (ANA-2). Extensible: add a tag here before using it in a register row or scene.json. Keep tags short, kebab-case, and about one idea each.",
+  "mechanism": ["bounce-hits", "ring-escape", "brick-break", "elimination", "gravity-drop", "swarm-multiply", "elastic-blocks", "growth", "pendulum", "drawing-machine", "grain-flow", "cell-split", "slicer", "press", "light-optics", "chain-reaction"],
+  "rule": ["doubling", "doubling-vs-fixed", "multiplier-race", "rotating-gaps", "last-standing", "speed-ramp", "timer", "exact-math", "chance", "add-a-side", "chaos-sensitivity", "rock-paper-scissors"],
+  "outcome": ["target-down", "escape", "race-winner", "survivor", "break-all", "beat-the-clock", "number-reveal", "fill-up", "pattern-reveal", "shape-reveal"],
+  "look": ["atelier-dark"],
+  "sound": ["studio-hits", "foley-kalimba"],
+  "title_pattern": ["can-question", "pick-a-number", "what-question", "which-wins", "why-question", "how-many", "statement"]
+}

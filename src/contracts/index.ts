@@ -1,6 +1,7 @@
 /** Contract registry: validate, describe and export the P-1 contracts. */
 import { z } from "zod/v4";
 import { CONTRACT_VERSION, SUPPORTED_MAJORS, majorOf } from "./common.js";
+import { ConceptSchema } from "./concept.js";
 import { EventsSchema } from "./events.js";
 import { MetricsSchema } from "./metrics.js";
 import { PackSchema } from "./pack.js";
@@ -17,6 +18,7 @@ export const CONTRACTS = {
   pack: PackSchema,
   state: StateSchema,
   usage: UsageRowSchema,
+  concept: ConceptSchema,
 } as const;
 
 export type ContractName = keyof typeof CONTRACTS;

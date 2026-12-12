@@ -46,6 +46,7 @@ Form: `mf <noun> <verb> [args] [--json]`.
 | `mf contract list` | Contract names |
 | `mf contract describe <name>` | JSON Schema of one contract. Read this instead of the source |
 | `mf contract validate <name> <file>` | Check a `.json` file, or a `.jsonl` file row by row |
+| `mf novelty check <scene.json>` | Novelty gate on the scene's `concept`: exit 3 (`E_GATE_FAILED`) for a near copy of a recent video or a too-big mechanism cluster; names the colliding axes and what to change. `--channel <channel.json>` (reads its `concept_register`) or `--register <concepts.jsonl>` |
 | `mf run start <scene.json>` | Create a run folder from a scene file and run its stages. `--id <id>` (default: the scene's `id`, else `<date>_<type>_<seed>`), `--raw-only` (skip the HyperFrames finish) |
 | `mf run resume <id>` | Continue a run. Stages with the same inputs and unchanged outputs are skipped; a finished run does nothing |
 | `mf run status <id>` | Stage table of a run, plus audit gaps (should be none) |
@@ -114,6 +115,8 @@ there first, then here.
 | `E_RUN_EXISTS` | 2 | a run with this id already exists (use `mf run resume`) |
 | `E_RUN_UNKNOWN` | 2 | no run has this id |
 | `E_RUN_LOCKED` | 2 | another process is running this run now |
+| `E_CONCEPT_MISSING` | 2 | the scene has no `concept`, or channel.json has no `concept_register` |
+| `E_CONCEPT_TAG_UNKNOWN` | 2 | a concept tag is not in `registry/concept-axes.json` |
 | `E_GATE_FAILED` | 3 | a gating check failed |
 | `E_BUDGET` | 4 | the run would go over its usage budget |
 | `E_STOPPED` | 4 | a STOP file asked the run to stop |
@@ -139,11 +142,27 @@ Get the full schema with `mf contract describe <name> --json`; check a file with
 | `pack` | Release pack for one platform |
 | `state` | Run state; a failed stage needs `{code, hint}` |
 | `usage` | One row per agent call (`usage.jsonl`) |
+| `concept` | One row of a channel's concept register: id, scene, title, status, date, the 6 axis tags |
 
 Rules: every file carries `schema` and `version` (now `0.1.0`); only major 0 is accepted;
 objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
 (one of seed / seed_search, sorted events, qa summary) are checked by zod only; the exported
 JSON Schema does not carry them.
+
+## Novelty gate
+
+Every video has a fingerprint of 6 axes: `mechanism`, `rule`, `outcome`, `look`, `sound`,
+`title_pattern`. Tags come from `registry/concept-axes.json` (add a tag there before using it).
+The channel's register (`concepts.jsonl` in the channel folder, one `concept` row per live or
+scheduled video) is the history. A scene gives its own fingerprint in `scene.json` `concept`.
+
+`mf novelty check` fails when:
+- the new concept differs on fewer than 3 axes from any of the last 10 videos (by date), or
+- its mechanism would be over 40% of the last 30 videos (new one included); this rule counts
+  only from 10 videos, below that the share is reported only.
+
+Thresholds are estimates; tune after 30 videos. Add a row to the register when a video is
+scheduled. No model is used: the check is plain code.
 
 ## Runs
 

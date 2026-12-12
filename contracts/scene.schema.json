@@ -101,6 +101,51 @@
       "description": "Theme id",
       "type": "string",
       "minLength": 1
+    },
+    "concept": {
+      "description": "Fingerprint for the novelty gate (ANA-2); `mf novelty check` needs it",
+      "type": "object",
+      "properties": {
+        "mechanism": {
+          "description": "What moves: bounce-hits, ring-escape, brick-break, ...",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "rule": {
+          "description": "What makes it a contest: doubling, timer, last-standing, ...",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "outcome": {
+          "description": "How it ends: escape, race-winner, survivor, ...",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "look": {
+          "description": "Theme / visual style",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "sound": {
+          "description": "Sound set",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "title_pattern": {
+          "description": "Title form: can-question, pick-a-number, which-wins, ...",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      "required": [
+        "mechanism",
+        "rule",
+        "outcome",
+        "look",
+        "sound",
+        "title_pattern"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

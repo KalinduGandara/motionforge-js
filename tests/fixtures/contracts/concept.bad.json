@@ -1,0 +1,10 @@
+{
+  "schema": "concept",
+  "version": "0.1.0",
+  "concept_id": "yt-wkpGz7Zw30Q",
+  "scene": "escape-rings",
+  "title": "Can 1 Ball Escape 12 Spinning Rings?",
+  "status": "published",
+  "date": "7 Dec 2026",
+  "axes": { "mechanism": "Ring Escape", "rule": "rotating-gaps", "outcome": "escape", "look": "atelier-dark", "sound": "studio-hits" }
+}
