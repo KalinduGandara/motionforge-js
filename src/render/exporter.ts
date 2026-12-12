@@ -102,6 +102,38 @@ export async function exportSimulation(
     stderr += chunk.toString();
   });
 
+  // --- T-07 bake-off only (branch bakeoff-t07, never merged) ---
+  // MF_LOSSLESS_OUT=<file.mkv>: also write every output frame losslessly (FFV1, RGB) at render size.
+  // MF_SUBFRAMES=1: each output frame is the mean of all sim ticks in its window (ticksPerFrame draws).
+  const losslessOut = process.env.MF_LOSSLESS_OUT;
+  const subframes = process.env.MF_SUBFRAMES === "1" && clock.ticksPerFrame > 1;
+  const ffLossless = losslessOut
+    ? spawn("ffmpeg", ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${renderW}x${renderH}`,
+        "-r", String(config.fps), "-i", "pipe:0", "-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0", losslessOut],
+        { stdio: ["pipe", "ignore", "inherit"] })
+    : null;
+  const acc = subframes ? new Float32Array(renderW * renderH * 4) : null;
+  let accCount = 0;
+  const accumulate = (buf: Buffer) => {
+    if (!acc) return;
+    for (let i = 0; i < buf.length; i++) acc[i] += buf[i];
+    accCount += 1;
+  };
+  const takeMean = (): Buffer => {
+    const out = Buffer.alloc(acc!.length);
+    for (let i = 0; i < acc!.length; i++) out[i] = Math.round(acc![i] / accCount);
+    acc!.fill(0);
+    accCount = 0;
+    return out;
+  };
+  const writeLossless = async (buf: Buffer): Promise<void> => {
+    if (!ffLossless) return;
+    if (!ffLossless.stdin!.write(buf)) {
+      await new Promise<void>((resolve) => ffLossless.stdin!.once("drain", resolve));
+    }
+  };
+  // --- end T-07 ---
+
   const drawFrame = (time: number) => {
     scene.draw(gfx, time);
     if (isPortrait) drawChannelFrame(gfx, scene);
@@ -123,6 +155,7 @@ export async function exportSimulation(
   let prevRecordedLabel = "";
 
   const writeFrameToPipe = async (buf: Buffer): Promise<void> => {
+    await writeLossless(buf);
     if (!ff.stdin.write(buf)) {
       await new Promise<void>((resolve) => {
         ff.stdin.once("drain", resolve);
@@ -153,11 +186,19 @@ export async function exportSimulation(
     for (let t = 0; t < maxTicks; t++) {
       clock.advanceTick();
       scene.step(clock.dt, clock.time);
+      if (subframes) {
+        drawFrame(clock.time);
+        accumulate(canvas.toBufferSync("raw", rawOpts));
+      }
 
       if (clock.isFrameDue()) {
         const { frameIndex, simTime } = clock.consumeFrame();
-        drawFrame(simTime);
-        await writeFrameToPipe(canvas.toBufferSync("raw", rawOpts));
+        if (subframes) {
+          await writeFrameToPipe(takeMean());
+        } else {
+          drawFrame(simTime);
+          await writeFrameToPipe(canvas.toBufferSync("raw", rawOpts));
+        }
         totalFrames += 1;
 
         const snap = scene.getSnapshot();
@@ -199,6 +240,11 @@ export async function exportSimulation(
     }
 
     ff.stdin.end();
+    if (ffLossless) {
+      ffLossless.stdin!.end();
+      const code = await new Promise<number>((resolve) => ffLossless.on("close", (c) => resolve(c ?? 1)));
+      if (code !== 0) throw new Error(`lossless side output failed (code=${code})`);
+    }
     const exitCode = await new Promise<number>((resolve, reject) => {
       ff.on("error", reject);
       ff.on("close", (code) => resolve(code ?? 1));
