@@ -11,6 +11,12 @@
   padding: 0;
 }
 
+/* Dark page behind every stage, so a fading stage never shows a light page (end flash, G-37). */
+html,
+body {
+  background: #05070e;
+}
+
 .kl-stage {
   position: absolute;
   inset: 0;

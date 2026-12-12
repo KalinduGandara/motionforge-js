@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { SceneTelemetry } from "../core/telemetry.js";
+import { deliveryHyperFramesArgs } from "../render/encode-presets.js";
 
 const MOTIONFORGE_JS_ROOT = path.resolve(import.meta.dirname, "../..");
 const LOCAL_HYPERFRAMES_CLI = path.join(
@@ -403,7 +404,7 @@ ${audioClips.join("\n")}
   const quality = opts.quality ?? "looks";
   const renderProc = spawnSync(
     process.execPath,
-    [hfCli, "render", compDir, "--quality", quality, "-o", outMp4],
+    [hfCli, "render", compDir, "--quality", quality, ...deliveryHyperFramesArgs(), "-o", outMp4],
     { encoding: "utf-8", maxBuffer: 20 * 1024 * 1024 }
   );
   if (renderProc.status !== 0 || !fs.existsSync(outMp4)) {

@@ -55,6 +55,9 @@ program
   .option("-d, --duration <number>", "Max duration seconds", "30")
   .option("--raw-only", "Skip HyperFrames editorial polish", false)
   .option("--quality <q>", "HyperFrames quality: draft | looks | final", "looks")
+  .option("--supersample <n>", "Render at n x size, then downscale (1-2)", "1")
+  .option("--outro", "Add the branded outro (default: on for 16:9, off for 9:16 Shorts)")
+  .option("--no-outro", "Leave out the branded outro")
   .option("-o, --output <path>", "Output MP4 path", "output/scene.mp4")
   .action(
     async (
@@ -66,6 +69,8 @@ program
         duration: string;
         rawOnly: boolean;
         quality: "draft" | "looks" | "final";
+        supersample: string;
+        outro?: boolean;
         output: string;
       }
     ) => {
@@ -98,6 +103,7 @@ program
         fps: Number(opts.fps),
         maxDurationSec: Number(opts.duration),
         seed,
+        supersample: Number(opts.supersample),
         audio: sample.defaultAudio ?? {},
       });
 
@@ -123,6 +129,8 @@ program
         aspect: opts.aspect,
         fps: Number(opts.fps),
         quality: opts.quality,
+        // No outro on Shorts: an end card hurts Shorts retention (decision 25).
+        outroSec: (opts.outro ?? !isPortrait) ? undefined : 0,
         chapters: [
           {
             id: sceneId,

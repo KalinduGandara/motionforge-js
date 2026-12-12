@@ -6,6 +6,7 @@ import { Canvas } from "skia-canvas";
 import { masterWavLoudness } from "../audio/mastering.js";
 import { mixEventsOffline } from "../audio/offline-mixer.js";
 import { drawChannelFrame } from "./channel-theme.js";
+import { bt709ScaleFilter, DELIVERY, deliveryVideoArgs } from "./encode-presets.js";
 import { FixedClock } from "../core/clock.js";
 import { getFrameworkVersion } from "../core/framework-version.js";
 import type { RenderConfig } from "../core/config.js";
@@ -83,19 +84,11 @@ export async function exportSimulation(
     "pipe:0",
   ];
 
-  if (ss > 1) {
-    ffmpegArgs.push("-vf", `scale=${config.width}:${config.height}:flags=lanczos`);
-  }
+  // Downscale when supersampled, and convert RGB to BT.709 limited-range YUV (REN-1).
+  ffmpegArgs.push("-vf", bt709ScaleFilter(config.width, config.height));
 
   ffmpegArgs.push(
-    "-c:v",
-    "libx264",
-    "-preset",
-    "fast",
-    "-crf",
-    String(config.crf),
-    "-pix_fmt",
-    "yuv420p",
+    ...deliveryVideoArgs(config.fps),
     "-movflags",
     "+faststart",
     rawVideoOnly
@@ -244,7 +237,7 @@ export async function exportSimulation(
         "-c:a",
         "aac",
         "-b:a",
-        "192k",
+        DELIVERY.audioBitrate,
         "-ar",
         "48000",
         "-ac",
