@@ -1,0 +1,206 @@
+# AGENTS.md
+
+Manual for coding agents (Claude Code, Codex, any other) working in motionforge-js.
+It lists every command, contract, error code and rule. Keep it in step with the code:
+`tests/agents-md.test.ts` fails when a command, error code or contract is missing here.
+
+## What this repo is
+
+A deterministic 2D physics video engine in TypeScript: Rapier2D (deterministic build) for
+physics, skia-canvas for frames, node-web-audio-api for sound, HyperFrames for the editorial
+finish. Same scene + same seed + same params = same simulation, same events, same audio.
+It makes the Shorts for the Kinetic Loops channel. Uploads are done by a person, by hand.
+
+## Setup and checks
+
+Node and npm versions are pinned in `package.json` `engines` and `env.lock.json`.
+
+| Command | What it does |
+|---|---|
+| `npm ci` | Install the locked dependencies |
+| `npm run setup-audio` | Generate the sound assets in `assets/sfx` (also runs before `npm test`) |
+| `npm test` | All tests (vitest) |
+| `npm run typecheck` | TypeScript check, no output files |
+| `npm run env:lock` (`-- --check`) | Write (or check) `env.lock.json` against this machine |
+| `npm run licences` (`-- --check`) | Licence inventory check against `registry/licences.json`; 0 problems expected |
+| `npm run contracts` (`-- --check`) | Write (or check) `contracts/*.schema.json` from the zod contracts |
+| `npm run mf -- doctor` | Machine check before a render (see below) |
+
+Run `npm test`, `npm run typecheck`, `npm run env:lock -- --check`, `npm run licences -- --check`
+and `npm run contracts -- --check` before you call a change done.
+
+## Commands
+
+Two CLIs. `mf` is the framework CLI; new commands go there. `mfjs` is the older render CLI;
+its commands move to `mf` milestone by milestone. Run them with `npm run mf -- ...` and
+`npm run mfjs -- ...` (or `npx tsx src/cli/mf.ts ...`, `npx tsx src/cli.ts ...`).
+
+### `mf` (src/cli/mf.ts)
+
+Form: `mf <noun> <verb> [args] [--json]`.
+
+| Command | What it does |
+|---|---|
+| `mf doctor` | Checks node, ffmpeg, ffprobe, env lock, bundled fonts, audio assets, studio folder. Fails with `E_DOCTOR_FAILED` and still returns every check |
+| `mf scene list` | All registered scenes (24) with title and their `--set` params |
+| `mf contract list` | Contract names |
+| `mf contract describe <name>` | JSON Schema of one contract. Read this instead of the source |
+| `mf contract validate <name> <file>` | Check a `.json` file, or a `.jsonl` file row by row |
+
+Output: with `--json`, exactly one JSON object on stdout:
+`{"ok": bool, "data": ..., "error": null | {"code", "message", "hint"}}`.
+On an error, `data` may still carry partial results (for example the doctor checks).
+Without `--json`: readable text on stdout, errors as `CODE: message` plus `hint:` on stderr.
+Always pass `--json` when a program reads the output.
+
+### `mfjs` (src/cli.ts)
+
+| Command | What it does |
+|---|---|
+| `mfjs list` | Scene ids and titles as JSON |
+| `mfjs find [sceneId]` | Seed search: tries `--candidates` seeds (default 30) from `--seed` (default 42), prints the top 5 with pacing checks, writes the full report to `--report` (default `output/search.json`). Also `--set`, `--spec`, `--duration`, `--score` |
+| `mfjs render [sceneId]` | Render one scene to `-o` (default `output/scene.mp4`). No `--seed` = seed search first (writes `<out>.search.json`). Options: `--set k=v` (repeatable), `--spec file`, `--aspect 9:16\|16:9`, `--fps`, `--duration`, `--raw-only`, `--quality draft\|looks\|final`, `--supersample 1-2`, `--candidates`, `--score`, `--outro` / `--no-outro` (default: off for 9:16 Shorts) |
+| `mfjs compile` | Render several scenes (`--scenes a,b,c`) and join them into one HyperFrames compilation. Options: `--aspect`, `--fps`, `--quality`, `--target-min`, `--target-max`, `--max-duration`, `--reuse`, `-o` |
+| `mfjs describe <contract>` | Older form of `mf contract describe`; `--validate <file>` checks a file |
+
+Files a render writes next to the output: `<name>.raw.mp4` (when the editorial finish runs),
+`<name>.raw.wav`, `<name>.master.wav`, `<name>.telemetry.json` (audio events, scene params),
+`<name>.metrics.json` (pacing; `metrics` contract), `<name>.search.json` (only after a seed
+search), and a `hf_<scene>_<aspect>/` folder for the HyperFrames composition.
+`mfjs` errors print `error CODE: message` and `hint:` on stderr with exit 2.
+
+### Scene params and specs
+
+Five scene types take typed params (`src/scenes/params.ts`): escape-rings, block-race,
+exponential-boss, gate-drop, orb-survivor. `mf scene list` shows them with ranges.
+Defaults are the live Short settings, so no params = the same video as before.
+A spec file (`specs/*.json`, see `specs/README.md`) holds `scene`, `aspect`, `seed`,
+`durationSec`, `params`. Order: a flag typed on the command line > the spec > the default;
+`--set` wins over the spec's `params`. Unknown keys fail with a hint that lists the valid keys.
+
+## Exit codes
+
+| Exit | Meaning |
+|---|---|
+| 0 | ok |
+| 2 | user error (bad input; fix the command or the file) |
+| 3 | gate fail (a gating check failed) |
+| 4 | budget or STOP (stop and tell the user) |
+| 5 | tool failure (missing program, failed stage, framework bug) |
+
+## Error codes
+
+Closed list in `src/core/errors.ts`. Every error has a code, a message with the real values,
+and a hint with a concrete fix. A code that is not in the list throws at once: add new codes
+there first, then here.
+
+| Code | Exit | Meaning |
+|---|---|---|
+| `E_USAGE` | 2 | unknown command, option or missing argument |
+| `E_FILE_NOT_FOUND` | 2 | an input file does not exist |
+| `E_JSON_PARSE` | 2 | an input file is not valid JSON |
+| `E_CONTRACT_UNKNOWN` | 2 | no contract has this name |
+| `E_CONTRACT_INVALID` | 2 | a file does not match its contract |
+| `E_SET_SYNTAX` | 2 | `--set` is not key=value |
+| `E_SCENE_NO_PARAMS` | 2 | this scene takes no `--set` params yet |
+| `E_SCENE_PARAM_UNKNOWN` | 2 | the scene has no param with this name |
+| `E_SCENE_PARAM_INVALID` | 2 | a param value is out of range or of the wrong type |
+| `E_SPEC_INVALID` | 2 | a scene spec file is wrong |
+| `E_SCORE_CONFIG` | 2 | a seed-search score config is wrong |
+| `E_SCENE_UNKNOWN` | 2 | no scene has this id |
+| `E_GATE_FAILED` | 3 | a gating check failed |
+| `E_BUDGET` | 4 | the run would go over its usage budget |
+| `E_STOPPED` | 4 | a STOP file asked the run to stop |
+| `E_TOOL_MISSING` | 5 | a required program (ffmpeg, ffprobe, node) is not found |
+| `E_TOOL_FAILED` | 5 | a program or stage failed while running |
+| `E_DOCTOR_FAILED` | 5 | `mf doctor` found a problem with this machine |
+| `E_REGISTRY_DUPLICATE` | 5 | two plugins of one kind use the same id (framework bug) |
+| `E_INTERNAL` | 5 | a bug in the framework, not the user's input |
+
+## Contracts
+
+zod schemas in `src/contracts/`, exported to `contracts/*.schema.json` for other languages.
+Get the full schema with `mf contract describe <name> --json`; check a file with
+`mf contract validate <name> <file> --json`.
+
+| Contract | What it holds |
+|---|---|
+| `scene` | One video setting: type, params, seed or seed search, format, theme |
+| `events` | Sim output events: t, class, intensity, material, x, y, id (sorted by t, unique ids) |
+| `metrics` | Pacing numbers of one run (first event, longest quiet stretch, events/s, payoff) |
+| `qa` | Check results; the summary lists exactly the failed gating checks |
+| `pack` | Release pack for one platform |
+| `state` | Run state; a failed stage needs `{code, hint}` |
+| `usage` | One row per agent call (`usage.jsonl`) |
+
+Rules: every file carries `schema` and `version` (now `0.1.0`); only major 0 is accepted;
+objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
+(one of seed / seed_search, sorted events, qa summary) are checked by zod only; the exported
+JSON Schema does not carry them.
+
+## Data folder
+
+Runs, stores and releases go in the studio folder: `$MF_STUDIO`, else `../../studio` from
+this repo (the workspace's `work/studio/`). `mf doctor` checks it exists and is writable.
+Rendered videos are not committed; they are made again from scene + seed + params.
+
+## Rules
+
+### Live-tool edit rule
+
+This repo makes live videos. Every change to render code follows these steps:
+
+1. A "last good" snapshot exists (local git tag, for example `last-good-2026-12-12`; not pushed).
+2. Versions stay pinned (`package.json`, `env.lock.json`).
+3. Quick fixes: **one per session**. Each one is accepted only after a before/after render of
+   one scene is compared (stills, plus `qa` numbers once `mf qa` exists). Compare events,
+   telemetry and audio; video bytes differ run to run from libx264 threading (invisible),
+   so do not compare mp4 hashes.
+4. No live-tool edit in the 2 days before a planned upload. Work that must go on then is done
+   on a side branch and merged after the upload.
+5. After any edit, render one Short and look at it before the next post. If it fails, revert
+   from the snapshot.
+
+### Budget
+
+The orchestrator enforces this table (AGE-4, AGE-5). Until it does, stay within it by hand.
+
+| Budget | Limit |
+|---|---|
+| Agent calls per video | 3 (brief+spec, review, release text); hard cap 5 with critic rounds |
+| Weekly calls outside videos | 2 (ideas, learn) |
+| Calls per week at 3 Shorts | about 11, at most 17 |
+| Stop rule | pause the pipeline when `usage.jsonl` shows 80% of the weekly allowance; say "resume after reset" |
+| Routines (ideas research, learn, scheduled runs) | may start only after the allowance is measured and the budget guard enforces it |
+
+Per Short: a variant Short uses at most 1% of the weekly limit, a new-idea Short at most 3%,
+up to 5 agent calls and at most 3 raw test renders. Use the Pro login only: no API key,
+no `--bare`. Pass file paths to agent calls, not file contents.
+
+### Other rules
+
+- AI: every frame is made by code. No AI video, upscaling or frame interpolation. See `ai-policy.md`.
+- Quality: automatic checks plus the user's own review. Never pass a video on agent judgement alone.
+- Publishing: nothing here uploads. There is no upload step; a person uploads by hand.
+- Licences: every font, sample, model and library in use has a record in `registry/licences.json`.
+  New fonts must be bundled in `assets/fonts/` and registered in `src/render/fonts.ts`.
+- Git: do not commit or push unless the user asks. No AI attribution trailers in commit messages.
+- New error: add the code to `src/core/errors.ts` and to the table above. New contract: add it to
+  `src/contracts/index.ts`, run `npm run contracts`, and add it to the table above.
+  New `mf` command: add it to the `mf` table above.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/cli/` | `mf` CLI: `mf.ts`, `envelope.ts`, `doctor.ts` |
+| `src/cli.ts` | `mfjs` CLI |
+| `src/core/` | errors, seed finder, pacing, config, env lock, telemetry, RNG, clock |
+| `src/contracts/` | zod contracts; `contracts/` holds the exported JSON Schemas |
+| `src/scene/registry.ts` | Plugin registry (scenes now) |
+| `src/scenes/` | The scenes; `index.ts` registers them, `params.ts` holds the param schemas |
+| `src/physics/`, `src/render/`, `src/audio/`, `src/editorial/`, `src/preview/` | Physics, frames + export, sound + mastering, HyperFrames finish, browser preview |
+| `specs/` | Scene spec files |
+| `registry/licences.json` | Licence inventory |
+| `assets/` | Bundled fonts, generated sound assets |
+| `tests/` | vitest tests and fixtures |
