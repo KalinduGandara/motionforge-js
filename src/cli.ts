@@ -3,7 +3,9 @@ import path from "node:path";
 import { Command } from "commander";
 
 import { RenderConfigSchema } from "./core/config.js";
-import { findBestSeed } from "./core/finder.js";
+import { findBestSeed, type SimulationFinderResult } from "./core/finder.js";
+import { buildMetricsFile } from "./core/metrics-file.js";
+import { ScoreConfigError, loadScoreConfig } from "./core/pacing.js";
 import { buildAndRenderHyperFrames, type EditorialChapterInput } from "./editorial/hyperframes-builder.js";
 import { masterFinalMp4 } from "./audio/mastering.js";
 import { getFrameworkVersion } from "./core/framework-version.js";
@@ -48,6 +50,42 @@ function resolveSceneInput(
   return { sceneId, params, spec };
 }
 
+/** Top seeds as a small table (the agent reads this, not the full report). */
+function searchTable(res: SimulationFinderResult, top = 5): string {
+  const f = (v: number | null) => (v === null ? "-" : v.toFixed(2));
+  const rows = res.trials.slice(0, top).map((t) => {
+    const c = t.checks;
+    const ok = [c.firstEvent ? "" : "first", c.quiet ? "" : "quiet", c.payoff ? "" : "payoff"].filter(Boolean);
+    return `${String(t.seed).padStart(6)} ${t.score.toFixed(1).padStart(7)} ${t.durationSec.toFixed(1).padStart(6)} ` +
+      `${f(t.pacing.firstEventSec).padStart(6)} ${f(t.pacing.longestQuietSec).padStart(6)} ` +
+      `${t.pacing.eventsPerSec.toFixed(1).padStart(5)} ${(t.completed ? "yes" : "no").padStart(4)}  ${ok.length ? "FAIL " + ok.join(",") : "ok"}`;
+  });
+  return ["  seed   score    dur  first  quiet  ev/s done  Q-13", ...rows].join("\n");
+}
+
+/** Full search report (SIM-1): every trial with its pacing numbers and score parts. */
+function writeSearchReport(
+  file: string,
+  info: { sceneId: string; params: Record<string, unknown>; startSeed: number; candidates: number; targetMinSec: number; targetMaxSec: number },
+  res: SimulationFinderResult
+): void {
+  fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  const report = {
+    report: "seed-search",
+    version: "0.1.0",
+    scene: info.sceneId,
+    params: info.params,
+    start_seed: info.startSeed,
+    candidates: info.candidates,
+    tried: res.trials.length,
+    target_s: [info.targetMinSec, info.targetMaxSec],
+    score_config: res.scoreConfig,
+    best_seed: res.best.seed,
+    trials: res.trials,
+  };
+  fs.writeFileSync(file, JSON.stringify(report, null, 2) + "\n", "utf-8");
+}
+
 /** A CLI value the user typed wins; else the spec's value; else the option default. */
 function pick<T>(cmd: Command, key: string, cliValue: T, specValue: T | undefined): T {
   return cmd.getOptionValueSource(key) === "cli" || specValue === undefined ? cliValue : specValue;
@@ -72,9 +110,11 @@ program
   .option("--set <key=value>", "Scene param, repeatable (see errors for valid keys)", collect, [])
   .option("--spec <file>", "Scene spec JSON (specs/*.json); its params, then --set on top")
   .option("-s, --seed <number>", "Starting seed", "42")
-  .option("-c, --candidates <number>", "Candidate seeds to test", "6")
+  .option("-c, --candidates <number>", "Candidate seeds to test", "30")
   .option("-d, --duration <number>", "Max duration seconds", "30")
-  .action(async (argId: string | undefined, opts: { seed: string; candidates: string; duration: string; set: string[]; spec?: string }) => {
+  .option("--score <file>", "Score weights JSON (partial; see core/pacing.ts); bad keys fail")
+  .option("--report <file>", "Where to write the full search report", "output/search.json")
+  .action(async (argId: string | undefined, opts: { seed: string; candidates: string; duration: string; set: string[]; spec?: string; score?: string; report: string }) => {
     const { sceneId, params } = resolveSceneInput(argId, opts);
     const sample = createScene(sceneId, params);
     const cfg = RenderConfigSchema.parse({
@@ -83,12 +123,20 @@ program
       audio: sample.defaultAudio ?? {},
       sceneParams: params,
     });
+    const score = opts.score ? loadScoreConfig(opts.score) : undefined;
     const res = await findBestSeed(() => createScene(sceneId, params), cfg, {
       candidateCount: Number(opts.candidates),
       targetMinSec: 18,
       targetMaxSec: 28,
+      score,
+      stopEarly: false,
     });
-    console.log(JSON.stringify(res, null, 2));
+    writeSearchReport(
+      opts.report,
+      { sceneId, params, startSeed: Number(opts.seed), candidates: Number(opts.candidates), targetMinSec: 18, targetMaxSec: 28 },
+      res
+    );
+    console.log(`${sceneId}: best seed ${res.best.seed} of ${res.trials.length} tried\n${searchTable(res)}\nreport: ${opts.report}`);
   });
 
 program
@@ -104,6 +152,8 @@ program
   .option("--raw-only", "Skip HyperFrames editorial polish", false)
   .option("--quality <q>", "HyperFrames quality: draft | looks | final", "looks")
   .option("--supersample <n>", "Render at n x size, then downscale (1-2)", "1")
+  .option("--candidates <n>", "Seeds to try when no seed is given", "30")
+  .option("--score <file>", "Score weights JSON for the seed search")
   .option("--outro", "Add the branded outro (default: on for 16:9, off for 9:16 Shorts)")
   .option("--no-outro", "Leave out the branded outro")
   .option("-o, --output <path>", "Output MP4 path", "output/scene.mp4")
@@ -120,6 +170,8 @@ program
         rawOnly: boolean;
         quality: "draft" | "looks" | "final";
         supersample: string;
+        candidates: string;
+        score?: string;
         outro?: boolean;
         output: string;
       },
@@ -146,11 +198,20 @@ program
           sceneParams: params,
         });
         const found = await findBestSeed(() => createScene(sceneId, params), probeCfg, {
-          candidateCount: 5,
+          candidateCount: Number(opts.candidates),
           targetMinSec: 17,
           targetMaxSec: 28,
+          score: opts.score ? loadScoreConfig(opts.score) : undefined,
+          stopEarly: false,
         });
         seed = found.best.seed;
+        const reportPath = path.resolve(opts.output).replace(/\.mp4$/i, ".search.json");
+        writeSearchReport(
+          reportPath,
+          { sceneId, params, startSeed: 42, candidates: Number(opts.candidates), targetMinSec: 17, targetMaxSec: 28 },
+          found
+        );
+        console.error(`[render:${sceneId}] seed search: best ${seed} of ${found.trials.length}\n${searchTable(found)}`);
       }
 
       const cfg = RenderConfigSchema.parse({
@@ -173,6 +234,9 @@ program
           console.error(`[render:${sceneId}] t=${t.toFixed(1)}s / ${est}s | fill=${Math.round(fill * 100)}%`);
         },
       });
+      // Pacing numbers of the rendered run (SIM-1; P-1 metrics contract).
+      const metricsPath = exp.telemetryPath.replace(/\.telemetry\.json$/i, ".metrics.json");
+      fs.writeFileSync(metricsPath, JSON.stringify(buildMetricsFile(exp.telemetry, cfg.postClimaxHoldSec), null, 2) + "\n", "utf-8");
 
       if (directExport) {
         // The raw file is the delivered file here: give it the final loudness pass (ASM-1).
@@ -427,7 +491,7 @@ program
   });
 
 program.parseAsync(process.argv).catch((err) => {
-  if (err instanceof SceneParamError) {
+  if (err instanceof SceneParamError || err instanceof ScoreConfigError) {
     console.error(`error ${err.code}: ${err.message}\nhint: ${err.hint}`);
     process.exit(2);
   }
