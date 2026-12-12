@@ -9,6 +9,7 @@ import { EllipseFocusScene } from "./ellipse-focus.js";
 import { EscapeRingsScene } from "./escape-rings.js";
 import { ExponentialBossScene } from "./exponential-boss.js";
 import { GaltonBoardScene } from "./galton-board.js";
+import { GateDropScene } from "./gate-drop.js";
 import { GrowingBallScene } from "./growing-ball.js";
 import { HourglassPourScene } from "./hourglass-pour.js";
 import { HydraulicPressScene } from "./hydraulic-press.js";
@@ -48,6 +49,7 @@ export const SCENE_REGISTRY: Record<string, SceneFactory> = {
   "orb-survivor": () => new OrbSurvivorScene(),
   "exponential-boss": () => new ExponentialBossScene(),
   "swarm-race": () => new SwarmRaceScene(),
+  "gate-drop": () => new GateDropScene(),
 };
 
 export function createScene(sceneId: string): MotionScene {
