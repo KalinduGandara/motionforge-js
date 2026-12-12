@@ -331,7 +331,7 @@ export class GateDropScene implements MotionScene {
       ctx.save();
       ctx.globalAlpha = passed ? 0.25 : 0.65;
       ctx.fillStyle = "#E2E8F0";
-      ctx.font = "bold 20px Arial";
+      ctx.font = '700 20px "Outfit", sans-serif';
       ctx.textAlign = "left";
       ctx.fillText(String(i + 1), -hw + 10, g.y - 14);
       ctx.restore();
@@ -350,7 +350,7 @@ export class GateDropScene implements MotionScene {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = done ? "#FEF08A" : "rgba(254, 240, 138, 0.55)";
-      ctx.font = "bold 34px Arial";
+      ctx.font = '700 34px "Outfit", sans-serif';
       ctx.textAlign = "center";
       ctx.fillText("FINISH", 0, finishY + 20);
       ctx.restore();
@@ -383,14 +383,14 @@ export class GateDropScene implements MotionScene {
     // HUD inside the arena: gate count and countdown
     const left = this.timeLeft();
     ctx.save();
-    ctx.font = "bold 26px Arial";
+    ctx.font = '700 26px "Outfit", sans-serif';
     ctx.textBaseline = "top";
     ctx.fillStyle = "#E2E8F0";
     ctx.textAlign = "left";
     ctx.fillText(`GATE ${Math.min(this.sim.passed + 1, this.gatesN)} / ${this.gatesN}`, -hw + 14, top + 16);
     ctx.textAlign = "right";
     ctx.fillStyle = left < 5 && !done ? "#F87171" : this.accentColor;
-    ctx.font = "bold 44px Arial";
+    ctx.font = '700 44px "Outfit", sans-serif';
     ctx.fillText(`${left.toFixed(1)}s`, hw - 6, top + 12);
     ctx.restore();
 
@@ -409,11 +409,11 @@ export class GateDropScene implements MotionScene {
       ctx.shadowColor = done ? "#FEF08A" : "#F87171";
       ctx.shadowBlur = 20;
       ctx.fillStyle = done ? "#FEF08A" : "#F87171";
-      ctx.font = "bold 78px Arial";
+      ctx.font = '700 78px "Outfit", sans-serif';
       ctx.fillText(done ? "MADE IT!" : "TIME UP!", 0, top + 200);
       ctx.shadowBlur = 0;
       ctx.fillStyle = "#F8FAFC";
-      ctx.font = "bold 32px Arial";
+      ctx.font = '700 32px "Outfit", sans-serif';
       ctx.fillText(
         done ? `${this.gatesN} GATES · ${left.toFixed(1)}s TO SPARE` : `STOPPED AT GATE ${this.sim.passed + 1}`,
         0,

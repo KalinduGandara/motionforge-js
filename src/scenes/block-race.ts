@@ -112,9 +112,9 @@ export class BlockRaceScene implements MotionScene {
     c.textAlign = "center";
     for (const [side, x] of boardCenters.entries()) {
       c.fillStyle = colors[side];
-      c.font = "bold 34px Arial";
+      c.font = '700 34px "Outfit", sans-serif';
       c.fillText(side ? "20 BALLS" : `${2 ** this.round} BALLS`, x, top - 23);
-      c.font = "bold 19px Consolas";
+      c.font = '700 19px "JetBrains Mono", monospace';
       c.fillText(side ? "CONSTANT" : "DOUBLING", x, top - 64);
       c.fillStyle = "#111E2D";
       c.fillRect(x - boardW / 2, top, boardW, floor - top);
@@ -122,7 +122,7 @@ export class BlockRaceScene implements MotionScene {
       c.strokeStyle = colors[side];
       c.strokeRect(x - boardW / 2, top, boardW, floor - top);
       c.fillStyle = theme.ink;
-      c.font = "bold 31px Consolas";
+      c.font = '700 31px "JetBrains Mono", monospace';
       c.fillText(`${this.remaining[side]} LEFT`, x, floor + 48);
     }
     for (const b of this.bricks.values()) {

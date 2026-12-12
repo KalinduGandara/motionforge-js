@@ -8,12 +8,12 @@
       "name": "Arial (operating-system font)",
       "licence": "OS font licence (macOS / Windows); terms for use in published video not read",
       "commercialUse": "unknown",
-      "inOutput": true,
-      "inUse": true,
+      "inOutput": false,
+      "inUse": false,
       "source": "Bundled with macOS and Windows; licence = the OS licence",
       "checked": "2026-12-12",
       "evidence": "Drawn by scenes gate-drop, block-race, rps-arena (ctx.font ... Arial). No authoritative source found on OS-font use in monetised video (web search 2026-12-12: Apple forum posts only).",
-      "note": "Fix: bundle an OFL font in the repo and load it with skia-canvas FontLibrary (live-tool edit)."
+      "note": "Not used since 2026-12-12: Skia scene text uses the bundled Outfit and JetBrains Mono (OFL 1.1) loaded by src/render/fonts.ts (decision 32). Re-check if any scene names an OS font again (tests/fonts.test.ts guards this)."
     },
     {
       "id": "font:consolas",
@@ -21,12 +21,12 @@
       "name": "Consolas (Windows font)",
       "licence": "Windows font licence; not read",
       "commercialUse": "unknown",
-      "inOutput": true,
-      "inUse": true,
+      "inOutput": false,
+      "inUse": false,
       "source": "Bundled with Windows",
       "checked": "2026-12-12",
       "evidence": "Requested by scene block-race. Not installed on the Mac (renders there use a fallback font); present on the Windows render laptop.",
-      "note": "Same fix as font:arial."
+      "note": "Not used since 2026-12-12: Skia scene text uses the bundled Outfit and JetBrains Mono (OFL 1.1) loaded by src/render/fonts.ts (decision 32). Re-check if any scene names an OS font again (tests/fonts.test.ts guards this)."
     },
     {
       "id": "font:skia-fallback",
@@ -34,12 +34,12 @@
       "name": "OS fallback font for \"Outfit\", \"JetBrains Mono\", sans-serif, monospace in Skia scenes",
       "licence": "OS font licence; which font is drawn depends on the machine (not verified)",
       "commercialUse": "unknown",
-      "inOutput": true,
-      "inUse": true,
+      "inOutput": false,
+      "inUse": false,
       "source": "Skia scenes ask for Outfit / JetBrains Mono, which are not installed on the Mac, so the OS default font draws the text",
       "checked": "2026-12-12",
       "evidence": "ctx.font in swarm-race, orb-survivor, exponential-boss, prism-spiral, pi-blocks; system_profiler shows Outfit, JetBrains Mono not installed",
-      "note": "Same fix as font:arial: bundling Outfit and JetBrains Mono (both OFL 1.1) also makes Mac and Windows renders match."
+      "note": "Not used since 2026-12-12: Skia scene text uses the bundled Outfit and JetBrains Mono (OFL 1.1) loaded by src/render/fonts.ts (decision 32). Re-check if any scene names an OS font again (tests/fonts.test.ts guards this)."
     },
     {
       "id": "font:inter",
@@ -56,26 +56,32 @@
     {
       "id": "font:outfit",
       "kind": "font",
-      "name": "Outfit (HyperFrames text layer)",
+      "name": "Outfit (HyperFrames text layer + Skia scene text)",
       "licence": "OFL-1.1",
       "commercialUse": "yes",
       "inOutput": true,
       "inUse": true,
       "source": "https://github.com/Outfitio/Outfit-Fonts",
       "checked": "2026-12-12",
-      "evidence": "kinetic-atelier.css font-family; cached in ~/.cache/hyperframes/fonts/outfit; licence per repository and https://fontsource.org/fonts/outfit/about"
+      "evidence": "kinetic-atelier.css font-family; cached in ~/.cache/hyperframes/fonts/outfit; licence per repository and https://fontsource.org/fonts/outfit/about; bundled static TTFs Bold/ExtraBold from https://github.com/Outfitio/Outfit-Fonts (fonts/ttf, main branch, downloaded 2026-12-12) with OFL.txt; loaded by src/render/fonts.ts",
+      "paths": [
+        "assets/fonts/outfit/*"
+      ]
     },
     {
       "id": "font:jetbrains-mono",
       "kind": "font",
-      "name": "JetBrains Mono (HyperFrames text layer)",
+      "name": "JetBrains Mono (HyperFrames text layer + Skia scene text)",
       "licence": "OFL-1.1",
       "commercialUse": "yes",
       "inOutput": true,
       "inUse": true,
       "source": "https://github.com/JetBrains/JetBrainsMono",
       "checked": "2026-12-12",
-      "evidence": "Cached in ~/.cache/hyperframes/fonts/jetbrains-mono; repository states OFL-1.1, free for commercial use"
+      "evidence": "Cached in ~/.cache/hyperframes/fonts/jetbrains-mono; repository states OFL-1.1, free for commercial use; bundled static TTFs Bold/ExtraBold from https://github.com/JetBrains/JetBrainsMono (fonts/ttf, master branch, downloaded 2026-12-12) with OFL.txt; loaded by src/render/fonts.ts",
+      "paths": [
+        "assets/fonts/jetbrains-mono/*"
+      ]
     },
     {
       "id": "font:roboto",

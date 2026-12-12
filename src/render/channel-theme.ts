@@ -29,14 +29,14 @@ export function drawChannelFrame(gfx: Canvas2DLike, scene: MotionScene): void {
     c.stroke();
   }
   c.fillStyle = theme.cyan;
-  c.font = "bold 28px Arial";
+  c.font = '700 28px "Outfit", sans-serif';
   c.fillText("KINETIC LOOPS", 148, 273);
 
   const hook = scene.defaultHook.replaceAll("**", "");
   let size = 64;
-  c.font = `bold ${size}px Arial`;
+  c.font = `700 ${size}px "Outfit", sans-serif`;
   while (size > 36 && c.measureText(hook).width > 862) {
-    c.font = `bold ${--size}px Arial`;
+    c.font = `700 ${--size}px "Outfit", sans-serif`;
   }
   c.fillStyle = theme.ink;
   c.fillText(hook, 80, 365, 862);
@@ -46,7 +46,7 @@ export function drawChannelFrame(gfx: Canvas2DLike, scene: MotionScene): void {
     c.fillStyle = theme.cyan;
     c.fillRect(82, 1499, 5, 34);
     c.fillStyle = theme.ink;
-    c.font = "bold 34px Arial";
+    c.font = '700 34px "Outfit", sans-serif';
     c.fillText(metric, 108, 1529, 786);
   }
   c.restore();

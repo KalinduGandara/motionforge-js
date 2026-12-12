@@ -103,7 +103,7 @@ export class RpsArenaScene implements MotionScene {
     c.beginPath(); c.arc(0,0,arena,0,tau); c.fillStyle="#101D2A"; c.fill();
     c.strokeStyle=theme.cyan; c.lineWidth=3; c.stroke();
     for (const p of this.pieces) icon(c,p.team,p.x,p.y);
-    c.font="bold 29px Arial"; c.textAlign="center";
+    c.font = '700 29px "Outfit", sans-serif'; c.textAlign="center";
     this.counts.forEach((n,team)=>{
       c.fillStyle=colors[team];
       c.fillText(names[team]+"  "+n,(team-1)*257,458);

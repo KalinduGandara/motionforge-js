@@ -188,7 +188,7 @@ export class PiBlocksScene implements MotionScene {
     ctx.stroke();
 
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = "700 24px sans-serif";
+    ctx.font = '700 24px "Outfit", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, x + w * 0.5, y + h * 0.5);
@@ -237,11 +237,11 @@ export class PiBlocksScene implements MotionScene {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = this.roundDone ? "#FACC15" : "#F8FAFC";
-    ctx.font = "800 54px sans-serif";
+    ctx.font = '800 54px "Outfit", sans-serif';
     ctx.fillText(`COLLISIONS: ${this.collisions.toLocaleString()}`, 20, fy - 405);
     if (this.roundDone) {
       ctx.fillStyle = "#67E8F9";
-      ctx.font = "700 34px sans-serif";
+      ctx.font = '700 34px "Outfit", sans-serif';
       ctx.fillText("π = 3.14159...", 20, fy - 340);
     }
     ctx.restore();

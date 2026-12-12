@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { Canvas } from "skia-canvas";
+import { registerBundledFonts } from "./fonts.js";
 
 import { masterWavLoudness } from "../audio/mastering.js";
 import { mixEventsOffline, type MixStats } from "../audio/offline-mixer.js";
@@ -47,6 +48,7 @@ export async function exportSimulation(
   const viewWidth = isPortrait ? 1080 : 1920;
   const viewHeight = isPortrait ? 1920 : 1080;
 
+  registerBundledFonts();
   const canvas = new Canvas(renderW, renderH, { gpu: true });
   const rawCtx = canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
   const gfx = new UnifiedCanvasContext(renderW, renderH, rawCtx);
