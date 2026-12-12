@@ -12,10 +12,12 @@ export const AudioConfigSchema = z.object({
   foleyKit: z.enum(["wood-knock", "glass-marble", "felt-pop", "soft-thud"]).default("felt-pop"),
   sliceDurationSec: z.number().min(0.08).max(0.5).default(0.21),
   sliceStepSec: z.number().min(0.08).max(0.45).default(0.18),
-  lowpassHz: z.number().min(2000).max(12000).default(6500),
+  lowpassHz: z.number().min(2000).max(16000).default(12000),
   maxVoices: z.number().int().min(1).max(16).default(8),
   reverbMix: z.number().min(0).max(0.6).default(0.14),
   targetLufs: z.number().min(-24).max(-9).default(-14),
+  /** Per-hit gain/pitch variation (ASM-1); same on every run. */
+  variation: z.boolean().default(true),
 });
 
 export const RenderConfigSchema = z.object({

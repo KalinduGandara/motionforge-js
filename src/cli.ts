@@ -5,6 +5,7 @@ import { Command } from "commander";
 import { RenderConfigSchema } from "./core/config.js";
 import { findBestSeed } from "./core/finder.js";
 import { buildAndRenderHyperFrames, type EditorialChapterInput } from "./editorial/hyperframes-builder.js";
+import { masterFinalMp4 } from "./audio/mastering.js";
 import { getFrameworkVersion } from "./core/framework-version.js";
 import { exportSimulation } from "./render/exporter.js";
 import { createScene, listScenes } from "./scenes/index.js";
@@ -118,7 +119,9 @@ program
       });
 
       if (directExport) {
-        console.log(JSON.stringify({ mode: "raw", ...exp }, null, 2));
+        // The raw file is the delivered file here: give it the final loudness pass (ASM-1).
+        const finalLoudness = cfg.audio.enabled ? masterFinalMp4(outAbs) : null;
+        console.log(JSON.stringify({ mode: "raw", ...exp, finalLoudness }, null, 2));
         return;
       }
 
@@ -143,12 +146,16 @@ program
         ],
       });
 
+      // HyperFrames re-mixes and re-encodes the audio: master loudness on its output (ASM-1).
+      const finalLoudness = masterFinalMp4(hfRes.outputVideoPath);
+
       console.log(
         JSON.stringify(
           {
             mode: "hyperframes",
             outputVideoPath: hfRes.outputVideoPath,
             totalDurationSec: hfRes.totalDurationSec,
+            finalLoudness,
             telemetryPath: exp.telemetryPath,
             telemetrySummary: {
               seed: exp.telemetry.seed,
@@ -306,10 +313,13 @@ program
         "utf-8"
       );
 
+      const finalLoudness = masterFinalMp4(hfRes.outputVideoPath);
+
       console.log(
         JSON.stringify(
           {
             outputVideoPath: hfRes.outputVideoPath,
+            finalLoudness,
             manifestPath,
             totalDurationSec: hfRes.totalDurationSec,
             chapterTimestamps: hfRes.chapterTimestamps,

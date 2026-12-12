@@ -44,4 +44,6 @@ export interface SceneTelemetry {
   metricLabel: string;
   perFrameMetrics: FrameMetricSample[];
   audioEvents: ScheduledAudioEvent[];
+  /** What the mixer played (ASM-1). */
+  audioStats?: { hits: number; maxIdenticalRun: number };
 }

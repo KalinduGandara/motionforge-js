@@ -71,19 +71,50 @@ function buildWarmRoomImpulse(
   return ir;
 }
 
+/** Stats the mixer reports about the hits it played (ASM-1). */
+export interface MixStats {
+  /** Sample hits actually played (after voice limiting). */
+  hits: number;
+  /** Longest run of identical hits in a row: same sample, pitch and gain. Target < 3. */
+  maxIdenticalRun: number;
+}
+
+/**
+ * Per-hit variation that is the same on every run (ASM-1): two values in [-1, 1] from a hash of
+ * the event's index and time. No Math.random, so the audio hash stays stable.
+ */
+export function hitJitter(index: number, timeSec: number): { a: number; b: number } {
+  let h = (Math.imul(index + 1, 0x9e3779b1) ^ Math.imul(Math.round(timeSec * 48000), 0x85ebca6b)) >>> 0;
+  const next = (): number => {
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x7feb352d) >>> 0;
+    h ^= h >>> 15;
+    h = Math.imul(h, 0x846ca68b) >>> 0;
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967295 * 2 - 1;
+  };
+  return { a: next(), b: next() };
+}
+
+/** Max gain change per hit (dB) and max pitch change per foley hit (semitones, 0.5 = about 3%). */
+const GAIN_JITTER_DB = 1.5;
+const PITCH_JITTER_SEMITONES = 0.5;
+
 /**
  * Offline studio audio mixer built on node-web-audio-api (Rust Web Audio engine).
  * Features:
  * - Voice stealing (max 8 concurrent voices) + 200ms hit gating
  * - Progressive Stem-Slice mode (100% accurate melody even on chaotic collisions)
  * - MIDI Note-by-Note chord mode + Round-Robin acoustic foley
- * - Ear-Safety DSP chain: 35Hz HPF -> -3dB@3.2kHz dip -> 6.5kHz warm LPF -> soft room reverb -> compressor
+ * - Ear-Safety DSP chain: 35Hz HPF -> -3dB@3.2kHz dip -> warm LPF (12 kHz default) -> soft room reverb -> compressor
+ * - Per-hit gain/pitch variation that repeats exactly on every run (hitJitter)
  */
 export async function mixEventsOffline(
   events: readonly ScheduledAudioEvent[],
   durationSec: number,
   config: AudioConfig,
-  outWavPath: string
+  outWavPath: string,
+  stats?: MixStats
 ): Promise<string> {
   const sr = 48000;
   const safeDur = Math.max(0.5, durationSec);
@@ -110,7 +141,7 @@ export async function mixEventsOffline(
   presenceDip.Q.value = 1.1;
   presenceDip.gain.value = -3.2;
 
-  // Warm 6.5 kHz low-pass rolloff
+  // Warm low-pass rolloff (config.lowpassHz; 12 kHz default since ASM-1)
   const warmLpf = oac.createBiquadFilter();
   warmLpf.type = "lowpass";
   warmLpf.frequency.value = config.lowpassHz;
@@ -159,6 +190,26 @@ export async function mixEventsOffline(
     midiGroups = loadMidiEvents(config.midiTrack).groups;
   }
 
+  // Identical-hit tracking (ASM-1)
+  const wavIds = new WeakMap<DecodedWav, number>();
+  let nextWavId = 0;
+  let lastHitKey = "";
+  let run = 0;
+  if (stats) {
+    stats.hits = 0;
+    stats.maxIdenticalRun = 0;
+  }
+  const noteHit = (wav: DecodedWav, playbackRate: number, gainVal: number): void => {
+    if (!wavIds.has(wav)) wavIds.set(wav, nextWavId++);
+    const key = `${wavIds.get(wav)}|${playbackRate.toFixed(4)}|${gainVal.toFixed(3)}`;
+    run = key === lastHitKey ? run + 1 : 1;
+    lastHitKey = key;
+    if (stats) {
+      stats.hits += 1;
+      stats.maxIdenticalRun = Math.max(stats.maxIdenticalRun, run);
+    }
+  };
+
   // Voice-stealing tracker (end times of active voices)
   const activeEnds: number[] = [];
   let stemCursorSec = 0;
@@ -187,6 +238,7 @@ export async function mixEventsOffline(
     }
     activeEnds.push(endSec);
     activeEnds.sort((a, b) => a - b);
+    noteHit(wav, playbackRate, gainVal);
 
     const ab = oac.createBuffer(2, wav.left.length, wav.sampleRate);
     ab.getChannelData(0).set(wav.left);
@@ -223,7 +275,11 @@ export async function mixEventsOffline(
         })()
       : null;
 
-  for (const ev of sorted) {
+  for (let evIndex = 0; evIndex < sorted.length; evIndex++) {
+    const ev = sorted[evIndex]!;
+    const jit = config.variation ? hitJitter(evIndex, ev.timeSec) : { a: 0, b: 0 };
+    const gainJit = Math.pow(10, (jit.a * GAIN_JITTER_DB) / 20);
+    const pitchJit = Math.pow(2, (jit.b * PITCH_JITTER_SEMITONES) / 12);
     if (ev.kind === "climax") {
       const chime = foley.loadSingle("chime-complete");
       scheduleBuffer(chime, ev.timeSec, 0.72, 0, 1.0, 1.3);
@@ -233,7 +289,7 @@ export async function mixEventsOffline(
     if (ev.kind === "foley" || config.mode === "foley-only") {
       const kit = ev.kit === "chime-complete" ? config.foleyKit : (ev.kit ?? config.foleyKit);
       const { wav, playbackRate } = foley.nextVariation(kit);
-      scheduleBuffer(wav, ev.timeSec, 0.25 + ev.velocity * 0.35, ev.pan, playbackRate, 0.2);
+      scheduleBuffer(wav, ev.timeSec, (0.25 + ev.velocity * 0.35) * gainJit, ev.pan, playbackRate * pitchJit, 0.2);
       continue;
     }
 
@@ -241,7 +297,7 @@ export async function mixEventsOffline(
     if (ev.timeSec - lastMelodyTime < 0.085) {
       // Too fast for another melodic attack -> lay a soft micro-foley tap instead of garbling the tune
       const { wav, playbackRate } = foley.nextVariation(config.foleyKit);
-      scheduleBuffer(wav, ev.timeSec, 0.16 + ev.velocity * 0.14, ev.pan, playbackRate, 0.12);
+      scheduleBuffer(wav, ev.timeSec, (0.16 + ev.velocity * 0.14) * gainJit, ev.pan, playbackRate * pitchJit, 0.12);
       continue;
     }
     lastMelodyTime = ev.timeSec;
@@ -256,7 +312,7 @@ export async function mixEventsOffline(
       src.buffer = stemCacheAb;
 
       const gNode = oac.createGain();
-      const targetGain = 0.42 + ev.velocity * 0.28;
+      const targetGain = (0.42 + ev.velocity * 0.28) * gainJit;
       const fade = 0.015;
       const endSec = Math.min(safeDur, ev.timeSec + sliceDur);
       gNode.gain.setValueAtTime(0.0001, ev.timeSec);
@@ -285,7 +341,7 @@ export async function mixEventsOffline(
         scheduleBuffer(
           wav,
           ev.timeSec,
-          0.26 + n.velocity * 0.34,
+          (0.26 + n.velocity * 0.34) * gainJit,
           ev.pan * 0.6,
           playbackRate,
           Math.min(0.55, Math.max(0.22, n.durationSec))

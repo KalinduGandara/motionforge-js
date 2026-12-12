@@ -4,7 +4,7 @@ import path from "node:path";
 import { Canvas } from "skia-canvas";
 
 import { masterWavLoudness } from "../audio/mastering.js";
-import { mixEventsOffline } from "../audio/offline-mixer.js";
+import { mixEventsOffline, type MixStats } from "../audio/offline-mixer.js";
 import { drawChannelFrame } from "./channel-theme.js";
 import { bt709ScaleFilter, DELIVERY, deliveryVideoArgs } from "./encode-presets.js";
 import { FixedClock } from "../core/clock.js";
@@ -215,8 +215,9 @@ export async function exportSimulation(
     resolvedClimax !== null ? Number(Math.max(0, actualDurationSec - resolvedClimax).toFixed(3)) : 0;
 
   let finalWav: string | null = null;
+  const mixStats: MixStats = { hits: 0, maxIdenticalRun: 0 };
   if (config.audio.enabled) {
-    await mixEventsOffline(audioEvents, actualDurationSec, config.audio, rawWavPath);
+    await mixEventsOffline(audioEvents, actualDurationSec, config.audio, rawWavPath, mixStats);
     masterWavLoudness(rawWavPath, masterWavPath, config.audio.targetLufs);
     if (fs.existsSync(rawWavPath)) fs.unlinkSync(rawWavPath);
     finalWav = masterWavPath;
@@ -285,6 +286,7 @@ export async function exportSimulation(
     metricLabel: lastMetricLabel,
     perFrameMetrics,
     audioEvents,
+    audioStats: config.audio.enabled ? mixStats : undefined,
   };
 
   const telemetryPath = outAbs.replace(/\.mp4$/i, ".telemetry.json");
