@@ -5,6 +5,7 @@ import { Command } from "commander";
 import { RenderConfigSchema } from "./core/config.js";
 import { findBestSeed } from "./core/finder.js";
 import { buildAndRenderHyperFrames, type EditorialChapterInput } from "./editorial/hyperframes-builder.js";
+import { getFrameworkVersion } from "./core/framework-version.js";
 import { exportSimulation } from "./render/exporter.js";
 import { createScene, listScenes } from "./scenes/index.js";
 
@@ -276,6 +277,7 @@ program
         manifestPath,
         JSON.stringify(
           {
+            framework: getFrameworkVersion(),
             outputVideoPath: hfRes.outputVideoPath,
             totalDurationSec: hfRes.totalDurationSec,
             chapters: hfRes.chapterTimestamps,

@@ -1,3 +1,5 @@
+import type { FrameworkVersion } from "./framework-version.js";
+
 export type AudioEventKind = "melody" | "foley" | "climax";
 
 export interface ScheduledAudioEvent {
@@ -21,6 +23,8 @@ export interface FrameMetricSample {
 }
 
 export interface SceneTelemetry {
+  /** Framework build that made this output (ENG-3). */
+  framework?: FrameworkVersion;
   channelFrame?: boolean;
   sceneId: string;
   title: string;

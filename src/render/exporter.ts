@@ -7,6 +7,7 @@ import { masterWavLoudness } from "../audio/mastering.js";
 import { mixEventsOffline } from "../audio/offline-mixer.js";
 import { drawChannelFrame } from "./channel-theme.js";
 import { FixedClock } from "../core/clock.js";
+import { getFrameworkVersion } from "../core/framework-version.js";
 import type { RenderConfig } from "../core/config.js";
 import { SeededRNG } from "../core/rng.js";
 import type { FrameMetricSample, SceneTelemetry, ScheduledAudioEvent } from "../core/telemetry.js";
@@ -269,6 +270,7 @@ export async function exportSimulation(
   }
 
   const telemetry: SceneTelemetry = {
+    framework: getFrameworkVersion(),
     channelFrame: isPortrait,
     sceneId: scene.id,
     title: scene.title,

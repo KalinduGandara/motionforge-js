@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Deterministic 2D physics simulation & HyperFrames editorial video engine (Skia + Rapier2D + Studio Web Audio)",
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.23.1",
+    "npm": "10.9.8"
   },
   "bin": {
     "mfjs": "./src/cli.ts"
@@ -15,25 +16,27 @@
     "preview": "vite --open",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
+    "pretest": "tsx scripts/setup-audio-assets.ts",
     "test": "vitest run",
     "mfjs": "tsx src/cli.ts",
-    "setup-audio": "tsx scripts/setup-audio-assets.ts"
+    "setup-audio": "tsx scripts/setup-audio-assets.ts",
+    "env:lock": "tsx scripts/env-lock.ts"
   },
   "dependencies": {
-    "@dimforge/rapier2d-deterministic-compat": "^0.21.0",
-    "@tonejs/midi": "^2.0.28",
-    "commander": "^12.1.0",
-    "node-web-audio-api": "^2.3.0",
-    "skia-canvas": "^4.0.2",
-    "zod": "^3.23.8"
+    "@dimforge/rapier2d-deterministic-compat": "0.21.0",
+    "@tonejs/midi": "2.0.28",
+    "commander": "12.1.0",
+    "node-web-audio-api": "2.3.0",
+    "skia-canvas": "4.0.2",
+    "zod": "3.25.76"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "gsap": "^3.15.1",
-    "hyperframes": "^0.9.107",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.3",
-    "vitest": "^2.1.8"
+    "@types/node": "22.20.7",
+    "gsap": "3.15.1",
+    "hyperframes": "0.9.107",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "2.1.9"
   }
 }
