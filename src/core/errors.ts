@@ -23,11 +23,15 @@ export const ERROR_CODES = {
   E_SPEC_INVALID: { exit: "user", about: "a scene spec file is wrong" },
   E_SCORE_CONFIG: { exit: "user", about: "a seed-search score config is wrong" },
   E_SCENE_UNKNOWN: { exit: "user", about: "no scene has this id" },
+  E_RUN_EXISTS: { exit: "user", about: "a run with this id already exists" },
+  E_RUN_UNKNOWN: { exit: "user", about: "no run has this id" },
+  E_RUN_LOCKED: { exit: "user", about: "another process is running this run now" },
   // gate fail (3)
   E_GATE_FAILED: { exit: "gate", about: "a gating check failed" },
   // budget or STOP (4)
   E_BUDGET: { exit: "budget", about: "the run would go over its usage budget" },
   E_STOPPED: { exit: "budget", about: "a STOP file asked the run to stop" },
+  E_INTERRUPTED: { exit: "budget", about: "the run got SIGTERM or SIGINT; resume it" },
   // tool failure (5)
   E_TOOL_MISSING: { exit: "tool", about: "a required program (ffmpeg, ffprobe, node) is not found" },
   E_TOOL_FAILED: { exit: "tool", about: "a program or stage failed while running" },

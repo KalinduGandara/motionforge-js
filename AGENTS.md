@@ -46,6 +46,9 @@ Form: `mf <noun> <verb> [args] [--json]`.
 | `mf contract list` | Contract names |
 | `mf contract describe <name>` | JSON Schema of one contract. Read this instead of the source |
 | `mf contract validate <name> <file>` | Check a `.json` file, or a `.jsonl` file row by row |
+| `mf run start <scene.json>` | Create a run folder from a scene file and run its stages. `--id <id>` (default: the scene's `id`, else `<date>_<type>_<seed>`), `--raw-only` (skip the HyperFrames finish) |
+| `mf run resume <id>` | Continue a run. Stages with the same inputs and unchanged outputs are skipped; a finished run does nothing |
+| `mf run status <id>` | Stage table of a run, plus audit gaps (should be none) |
 
 Output: with `--json`, exactly one JSON object on stdout:
 `{"ok": bool, "data": ..., "error": null | {"code", "message", "hint"}}`.
@@ -108,9 +111,13 @@ there first, then here.
 | `E_SPEC_INVALID` | 2 | a scene spec file is wrong |
 | `E_SCORE_CONFIG` | 2 | a seed-search score config is wrong |
 | `E_SCENE_UNKNOWN` | 2 | no scene has this id |
+| `E_RUN_EXISTS` | 2 | a run with this id already exists (use `mf run resume`) |
+| `E_RUN_UNKNOWN` | 2 | no run has this id |
+| `E_RUN_LOCKED` | 2 | another process is running this run now |
 | `E_GATE_FAILED` | 3 | a gating check failed |
 | `E_BUDGET` | 4 | the run would go over its usage budget |
 | `E_STOPPED` | 4 | a STOP file asked the run to stop |
+| `E_INTERRUPTED` | 4 | the run got SIGTERM or SIGINT; resume it |
 | `E_TOOL_MISSING` | 5 | a required program (ffmpeg, ffprobe, node) is not found |
 | `E_TOOL_FAILED` | 5 | a program or stage failed while running |
 | `E_DOCTOR_FAILED` | 5 | `mf doctor` found a problem with this machine |
@@ -137,6 +144,32 @@ Rules: every file carries `schema` and `version` (now `0.1.0`); only major 0 is 
 objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
 (one of seed / seed_search, sorted events, qa summary) are checked by zod only; the exported
 JSON Schema does not carry them.
+
+## Runs
+
+`mf run` makes one video per run folder, `<studio>/runs/<id>/`:
+
+| File | What |
+|---|---|
+| `scene.json` | What to make (`scene` contract). Edit it and `mf run resume` to change the run |
+| `options.json` | Run options (`raw_only`) |
+| `state.json` | Stage table (`state` contract), written after every change |
+| `audit.jsonl` | Append-only: run start/end, stage start/end/skip, STOP. Every stage start has an end |
+| `stages/<name>/` | Each stage's outputs, with `log.txt` from its subprocess |
+
+Stages now: `seed_search` (`mfjs find`; skipped when the scene has a fixed `seed`) and
+`render` (`mfjs render` with the chosen seed, output `stages/render/short.mp4`). More stages
+join with their milestones (brief, qa, pack, ...).
+
+- Skip rule: a stage is skipped when its `inputs_hash` is the same and its outputs are unchanged.
+  The hash covers the scene fields the stage reads, the outputs of the stages it depends on,
+  and the code (git commit plus any uncommitted changes). So any code change runs stages again.
+- STOP: a file named `STOP` in the studio folder (all runs) or in the run folder (one run)
+  halts the run before the next stage, exit 4 (`E_STOPPED`). Delete it, then `mf run resume`.
+- Kill: on SIGTERM / SIGINT the running stage is killed and recorded as failed
+  (`E_INTERRUPTED`, exit 4). After a hard kill, resume stops any leftover subprocess first.
+  A stage writes into `stages/<name>.tmp/`, renamed only on success, so nothing needs cleaning by hand.
+- A render never runs inside an agent call: the orchestrator starts it as a subprocess.
 
 ## Data folder
 

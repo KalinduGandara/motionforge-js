@@ -79,6 +79,11 @@
               "type": "string"
             }
           },
+          "outputs_hash": {
+            "description": "Hash of the outputs (paths + content); a changed or deleted output means run again",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "attempts": {
             "default": 0,
             "type": "integer",

@@ -13,15 +13,17 @@ import { MfError } from "../core/errors.js";
 import { registry } from "../scene/registry.js";
 import { listScenes } from "../scenes/index.js";
 import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
+import { auditGaps, loadState, readAudit, resumeRun, runDir, startRun, type RunResult, type RunState } from "../run/orchestrator.js";
+import { RUN_STAGES } from "../run/stages.js";
 import { runDoctor, type DoctorCheck } from "./doctor.js";
 import { emitError, emitOk, type Output } from "./envelope.js";
 
 const json = process.argv.includes("--json");
 
-/** Run a command body; set the exit code from its result or error. */
-function act(out: Output, body: () => unknown): void {
+/** Run a command body (sync or async); set the exit code from its result or error. */
+async function act(out: Output, body: () => unknown): Promise<void> {
   try {
-    process.exitCode = emitOk(out, body());
+    process.exitCode = emitOk(out, await body());
   } catch (err) {
     const data = err instanceof MfError && "data" in err ? (err as MfError & { data: unknown }).data : null;
     process.exitCode = emitError(out, err, data);
@@ -129,6 +131,48 @@ export function buildProgram(): Command {
         }
         return result;
       })
+    );
+
+  const run = program.command("run").description("Runs: start, resume, status (one folder per video in <studio>/runs/)");
+
+  const stageTable = (st: RunState) =>
+    st.stages.map((x) => `${x.name.padEnd(12)} ${x.status.padEnd(8)} attempts ${x.attempts}${x.error ? `  ${x.error.code}: ${x.error.hint}` : ""}`).join("\n");
+  const runText = (d: RunResult) => `run ${d.id} (${d.dir})\nran: ${d.ran.join(", ") || "nothing (all up to date)"}\n${stageTable(d.state)}`;
+  const runData = (r: RunResult) => ({ id: r.id, dir: r.dir, ran: r.ran, state: r.state });
+
+  run
+    .command("start")
+    .description("Create a run from a scene.json and run its stages")
+    .argument("<scene>", "scene.json (scene contract)")
+    .option("--id <id>", "run id (default: the scene's id, else <date>_<type>_<seed>)")
+    .option("--raw-only", "skip the HyperFrames finish (faster)")
+    .option("--json", "JSON envelope")
+    .action((scene: string, o: { id?: string; rawOnly?: boolean }) =>
+      act({ json, text: runText }, async () =>
+        runData(await startRun(scene, RUN_STAGES, { id: o.id, options: o.rawOnly ? { raw_only: true } : {}, command: "mf run start" }))
+      )
+    );
+
+  run
+    .command("resume")
+    .description("Continue a run; stages with the same inputs and unchanged outputs are skipped")
+    .argument("<id>", "run id")
+    .option("--json", "JSON envelope")
+    .action((id: string) => act({ json, text: runText }, async () => runData(await resumeRun(id, RUN_STAGES))));
+
+  run
+    .command("status")
+    .description("Stage table of a run, plus audit gaps (should be none)")
+    .argument("<id>", "run id")
+    .option("--json", "JSON envelope")
+    .action((id: string) =>
+      act(
+        { json, text: (d: { dir: string; state: RunState; audit_gaps: string[] }) => `${d.dir}\n${stageTable(d.state)}${d.audit_gaps.length ? `\naudit gaps: ${d.audit_gaps.join("; ")}` : ""}` },
+        () => {
+          const state = loadState(id);
+          return { id, dir: runDir(id), state, audit_gaps: auditGaps(readAudit(id)) };
+        }
+      )
     );
 
   return program;

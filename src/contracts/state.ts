@@ -1,6 +1,6 @@
 /** `runs/<id>/state.json`: run state for the orchestrator (architecture 7.2). */
 import { z } from "zod/v4";
-import { header, IsoTime } from "./common.js";
+import { header, IsoTime, Sha256 } from "./common.js";
 import { UsageFields } from "./usage.js";
 
 export const STAGES = [
@@ -8,11 +8,15 @@ export const STAGES = [
   "export", "qa", "review", "thumb", "pack",
 ] as const;
 
+/** state.json version the orchestrator writes (0.2.0 added stages[].outputs_hash; additive, so major 0 readers still work). */
+export const STATE_VERSION = "0.2.0";
+
 export const StageSchema = z.strictObject({
   name: z.enum(STAGES),
   status: z.enum(["todo", "running", "done", "failed", "skipped"]),
   inputs_hash: z.string().optional().describe("Same hash as last run = skip the stage"),
   outputs: z.array(z.string()).default([]),
+  outputs_hash: Sha256.optional().describe("Hash of the outputs (paths + content); a changed or deleted output means run again"),
   attempts: z.int().min(0).default(0),
   started: IsoTime.optional(),
   ended: IsoTime.optional(),

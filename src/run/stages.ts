@@ -1,0 +1,167 @@
+/**
+ * Real stage table for `mf run` (AGE-4). Only two stages are real for now; the other stage
+ * names (brief, qa, pack, ...) join the table with their own milestones.
+ *   seed_search  `mfjs find` when the scene asks for a search; skipped for a fixed seed
+ *   render       `mfjs render` with the chosen seed
+ * Renders run as subprocesses, never inside a model call (plan 3.1).
+ */
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+import { REPO_ROOT } from "../core/env-lock.js";
+import { MfError } from "../core/errors.js";
+import type { Scene, StageContext, StageDef } from "./orchestrator.js";
+
+/** File (in the stage's work folder) holding the process group id of a running subprocess. */
+export const PGID_FILE = ".pgid";
+
+/**
+ * Run a command in its own process group. On abort the whole group gets SIGTERM (mfjs and the
+ * ffmpeg it starts). stdout/stderr go to `logFile`. Rejects on a non-zero exit.
+ * The group id is kept in `<log folder>/.pgid` while it runs, so a resume after a hard kill of
+ * `mf` can stop a leftover subprocess before the stage runs again (see killLeftover).
+ */
+/** Process groups started by runProcess that are still running. */
+const activeGroups = new Set<number>();
+
+/** SIGKILL every running subprocess group now (second Ctrl-C / SIGTERM). */
+export function killAllNow(): void {
+  for (const pgid of activeGroups) {
+    try {
+      process.kill(-pgid, "SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+/** How long a subprocess group gets to exit after SIGTERM before it gets SIGKILL. */
+const KILL_GRACE_MS = 5_000;
+
+export function runProcess(cmd: string, args: string[], opts: { cwd: string; logFile: string; signal: AbortSignal }): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (opts.signal.aborted) return reject(new Error("aborted before start"));
+    const log = fs.openSync(opts.logFile, "a");
+    const child = spawn(cmd, args, { cwd: opts.cwd, detached: true, stdio: ["ignore", log, log] });
+    const pgidFile = path.join(path.dirname(opts.logFile), PGID_FILE);
+    // Group id plus a marker (command and first argument) that killLeftover checks before killing.
+    if (child.pid) {
+      fs.writeFileSync(pgidFile, JSON.stringify({ pgid: child.pid, marker: [path.basename(cmd), args[0] ?? ""] }));
+      activeGroups.add(child.pid);
+    }
+    let escalate: NodeJS.Timeout | undefined;
+    const signalGroup = (sig: NodeJS.Signals) => {
+      try {
+        if (child.pid) process.kill(-child.pid, sig);
+      } catch {
+        /* already gone */
+      }
+    };
+    const kill = () => {
+      signalGroup("SIGTERM");
+      escalate = setTimeout(() => signalGroup("SIGKILL"), KILL_GRACE_MS);
+    };
+    const done = () => {
+      opts.signal.removeEventListener("abort", kill);
+      if (escalate) clearTimeout(escalate);
+      if (child.pid) activeGroups.delete(child.pid);
+      fs.rmSync(pgidFile, { force: true });
+      fs.closeSync(log);
+    };
+    opts.signal.addEventListener("abort", kill, { once: true });
+    child.on("error", (err) => {
+      done();
+      reject(new MfError("E_TOOL_MISSING", `cannot start ${cmd}: ${err.message}`, `install ${cmd} and put it on PATH`));
+    });
+    child.on("exit", (code, sig) => {
+      done();
+      if (code === 0) resolve();
+      else {
+        const tail = fs.readFileSync(opts.logFile, "utf-8").trim().split("\n").slice(-3).join(" | ");
+        reject(new MfError("E_TOOL_FAILED", `${path.basename(args[1] ?? cmd)} exited with ${sig ?? code}: ${tail}`, `see ${opts.logFile}`));
+      }
+    });
+  });
+}
+
+/**
+ * Stop a subprocess group left by a hard-killed `mf` (its .pgid file is still in the work folder).
+ * The group leader's command line must still contain the recorded marker (after a reboot the id
+ * may belong to another process: then nothing is killed). Waits up to 5 s, then sends SIGKILL.
+ */
+export async function killLeftover(workDir: string): Promise<number | null> {
+  const file = path.join(workDir, PGID_FILE);
+  if (!fs.existsSync(file)) return null;
+  let rec: { pgid: number; marker: string[] };
+  try {
+    rec = JSON.parse(fs.readFileSync(file, "utf-8"));
+  } catch {
+    return null;
+  }
+  const pgid = rec.pgid;
+  if (!Number.isInteger(pgid) || pgid <= 1) return null;
+  const ps = spawnSync("ps", ["-o", "command=", "-p", String(pgid)], { encoding: "utf-8" });
+  if (ps.status !== 0 || !rec.marker.every((m) => ps.stdout.includes(m))) return null;
+  const alive = () => {
+    try {
+      process.kill(-pgid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!alive()) return null;
+  process.kill(-pgid, "SIGTERM");
+  for (let i = 0; i < KILL_GRACE_MS / 100 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+  if (alive()) process.kill(-pgid, "SIGKILL");
+  return pgid;
+}
+
+const TSX = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
+const MFJS = path.join(REPO_ROOT, "src", "cli.ts");
+
+function setArgs(scene: Scene): string[] {
+  return Object.entries(scene.params).flatMap(([k, v]) => ["--set", `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`]);
+}
+
+function mfjs(ctx: StageContext, args: string[]): Promise<void> {
+  return runProcess(TSX, [MFJS, ...args], { cwd: REPO_ROOT, logFile: path.join(ctx.workDir, "log.txt"), signal: ctx.signal });
+}
+
+export const seedSearchStage: StageDef = {
+  name: "seed_search",
+  deps: [],
+  inputs: (s) => ({ type: s.type, params: s.params, seed_search: s.seed_search, duration_s: s.duration_s }),
+  skipReason: (s) => (s.seed_search ? null : `fixed seed ${s.seed}`),
+  async run(ctx) {
+    const s = ctx.scene;
+    const args = ["find", s.type, ...setArgs(s), "--candidates", String(s.seed_search!.count), "--duration", String(s.duration_s)];
+    if (s.seed_search!.score_weights) {
+      const scoreFile = path.join(ctx.workDir, "score.json");
+      fs.writeFileSync(scoreFile, JSON.stringify(s.seed_search!.score_weights, null, 2) + "\n");
+      args.push("--score", scoreFile);
+    }
+    const report = path.join(ctx.workDir, "search.json");
+    await mfjs(ctx, [...args, "--report", report]);
+    const best = (JSON.parse(fs.readFileSync(report, "utf-8")) as { best_seed: number }).best_seed;
+    fs.writeFileSync(path.join(ctx.workDir, "seed.json"), JSON.stringify({ seed: best }) + "\n");
+  },
+};
+
+export const renderStage: StageDef = {
+  name: "render",
+  deps: ["seed_search"],
+  inputs: (s, o) => ({ type: s.type, params: s.params, seed: s.seed ?? null, format: s.format, fps: s.fps, duration_s: s.duration_s, raw_only: o.raw_only ?? false }),
+  async run(ctx) {
+    const s = ctx.scene;
+    const searched = ctx.depDir("seed_search");
+    const seed = searched ? (JSON.parse(fs.readFileSync(path.join(searched, "seed.json"), "utf-8")) as { seed: number }).seed : s.seed;
+    if (seed === undefined) throw new MfError("E_INTERNAL", "render has no seed (seed_search gave none)", "this is a framework bug");
+    const args = ["render", s.type, ...setArgs(s), "--seed", String(seed), "--aspect", s.format, "--fps", String(s.fps), "--duration", String(s.duration_s)];
+    if (ctx.options.raw_only) args.push("--raw-only");
+    await mfjs(ctx, [...args, "-o", path.join(ctx.workDir, "short.mp4")]);
+  },
+};
+
+export const RUN_STAGES: StageDef[] = [seedSearchStage, renderStage];
