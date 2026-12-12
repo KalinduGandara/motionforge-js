@@ -154,10 +154,11 @@ export class GateDropScene implements MotionScene {
   readonly title = "Gate Drop";
   readonly accentColor = "#34D399";
   readonly defaultAudio = {
-    mode: "stem-slice" as const,
+    // Gate passes play single kalimba notes (midiNote); bounces are foley only.
+    mode: "midi-note" as const,
     midiTrack: "gymnopedie-1",
-    instrument: "felt-piano" as const,
-    foleyKit: "glass-marble" as const,
+    instrument: "kalimba" as const,
+    foleyKit: "wood-knock" as const,
   };
 
   private gatesN = 25;
@@ -249,12 +250,16 @@ export class GateDropScene implements MotionScene {
           const life = this.ctx.rng.range(0.35, 0.75);
           this.shards.push({ x: e.x, y: g.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, maxLife: life, hue: g.hue });
         }
-        this.ctx.emitAudio({ timeSec: simTime, kind: "melody", velocity: 0.95, pan });
+        // Gate 1 -> last gate climbs two octaves of the major scale (C4 to C6): tension builds.
+        const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+        const step = Math.round((e.gate * 14) / Math.max(1, this.gatesN - 1));
+        const midiNote = 60 + 12 * Math.floor(step / 7) + MAJOR[step % 7];
+        this.ctx.emitAudio({ timeSec: simTime, kind: "melody", velocity: 0.9, pan, midiNote, durationSec: 0.5 });
+        this.ctx.emitAudio({ timeSec: simTime, kind: "foley", kit: "felt-pop", velocity: 0.45, pan });
       } else if (simTime - this.lastFoley >= 0.06) {
         this.lastFoley = simTime;
         const vel = Math.max(0.35, Math.min(0.8, e.speed / 1400));
-        this.ctx.emitAudio({ timeSec: simTime, kind: "foley", kit: "glass-marble", velocity: vel, pan });
-        this.ctx.emitAudio({ timeSec: simTime, kind: "melody", velocity: vel * 0.75, pan });
+        this.ctx.emitAudio({ timeSec: simTime, kind: "foley", kit: "wood-knock", velocity: vel, pan });
       }
     }
     if (this.sim.done) {
