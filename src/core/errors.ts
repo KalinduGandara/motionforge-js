@@ -22,6 +22,7 @@ export const ERROR_CODES = {
   E_SCENE_PARAM_INVALID: { exit: "user", about: "a param value is out of range or of the wrong type" },
   E_SPEC_INVALID: { exit: "user", about: "a scene spec file is wrong" },
   E_SCORE_CONFIG: { exit: "user", about: "a seed-search score config is wrong" },
+  E_SCENE_UNKNOWN: { exit: "user", about: "no scene has this id" },
   // gate fail (3)
   E_GATE_FAILED: { exit: "gate", about: "a gating check failed" },
   // budget or STOP (4)
@@ -31,6 +32,7 @@ export const ERROR_CODES = {
   E_TOOL_MISSING: { exit: "tool", about: "a required program (ffmpeg, ffprobe, node) is not found" },
   E_TOOL_FAILED: { exit: "tool", about: "a program or stage failed while running" },
   E_DOCTOR_FAILED: { exit: "tool", about: "mf doctor found a problem with this machine" },
+  E_REGISTRY_DUPLICATE: { exit: "tool", about: "two plugins of one kind use the same id (framework bug)" },
   E_INTERNAL: { exit: "tool", about: "a bug in the framework (not the user's input)" },
 } as const satisfies Record<string, { exit: ExitKind; about: string }>;
 

@@ -10,6 +10,9 @@ import { Command, CommanderError } from "commander";
 
 import { CONTRACT_NAMES, contractJsonSchema, isContractName, validateContract } from "../contracts/index.js";
 import { MfError } from "../core/errors.js";
+import { registry } from "../scene/registry.js";
+import { listScenes } from "../scenes/index.js";
+import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
 import { runDoctor, type DoctorCheck } from "./doctor.js";
 import { emitError, emitOk, type Output } from "./envelope.js";
 
@@ -53,6 +56,26 @@ export function buildProgram(): Command {
           );
         }
         return res;
+      });
+    });
+
+  const scene = program.command("scene").description("Scenes: list");
+
+  scene
+    .command("list")
+    .description("All registered scenes with title and --set params")
+    .option("--json", "JSON envelope")
+    .action(() => {
+      type Row = { id: string; title: string; params: string[] };
+      const text = (d: { scenes: Row[] }) =>
+        d.scenes.map((r) => `${r.id.padEnd(22)} ${r.title}${r.params.map((p) => `\n${" ".repeat(23)}--set ${p}`).join("")}`).join("\n");
+      act({ json, text }, () => {
+        const scenes: Row[] = listScenes().map((s) => ({
+          id: s.id,
+          title: s.title,
+          params: hasParamSchema(s.id) ? describeSceneParams(s.id) : [],
+        }));
+        return { count: registry.ids("scene").length, scenes };
       });
     });
 

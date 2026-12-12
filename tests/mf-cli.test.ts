@@ -38,4 +38,12 @@ describe("mf CLI envelope (P-2)", () => {
     expect(inv.env.error).toMatchObject({ code: "E_CONTRACT_INVALID" });
     expect(inv.env.error.hint.length).toBeGreaterThan(0);
   }, 60_000);
+
+  // P-3: `mf scene list --json` lists every registered scene.
+  it("scene list --json lists 24 scenes", () => {
+    const r = mf(["scene", "list"]);
+    expect(r.status).toBe(0);
+    expect(r.env.data.count).toBe(24);
+    expect(r.env.data.scenes).toHaveLength(24);
+  }, 60_000);
 });

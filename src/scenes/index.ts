@@ -22,7 +22,9 @@ import { PrismSpiralScene } from "./prism-spiral.js";
 import { SpirographBloomScene } from "./spirograph-bloom.js";
 import { SwarmRaceScene } from "./swarm-race.js";
 import type { MotionScene } from "./types.js";
-import { resolveSceneParams } from "./params.js";
+import { SCENE_PARAM_SCHEMAS, hasParamSchema, resolveSceneParams } from "./params.js";
+import { MfError } from "../core/errors.js";
+import { registry } from "../scene/registry.js";
 
 /** Params are already checked by resolveSceneParams (scenes without a schema get {}). */
 export type SceneFactory = (params: Record<string, unknown>) => MotionScene;
@@ -54,20 +56,31 @@ export const SCENE_REGISTRY: Record<string, SceneFactory> = {
   "gate-drop": (p) => new GateDropScene(p),
 };
 
+// P-3: each factory above is wrapped as a scene plugin (scene files unchanged).
+for (const [id, factory] of Object.entries(SCENE_REGISTRY)) {
+  registry.register("scene", id, {
+    id,
+    create: factory,
+    ...(hasParamSchema(id) ? { params: SCENE_PARAM_SCHEMAS[id] } : {}),
+  });
+}
+
 /** Creates a scene; params are checked against its schema (SCE-1) and throw SceneParamError when bad. */
 export function createScene(sceneId: string, params: Record<string, unknown> = {}): MotionScene {
-  const factory = SCENE_REGISTRY[sceneId];
-  if (!factory) {
-    throw new Error(
-      `Unknown motionforge-js scene '${sceneId}'. Available: ${Object.keys(SCENE_REGISTRY).join(", ")}`
+  const plugin = registry.get("scene", sceneId);
+  if (!plugin) {
+    throw new MfError(
+      "E_SCENE_UNKNOWN",
+      `Unknown motionforge-js scene '${sceneId}'. Available: ${registry.ids("scene").join(", ")}`,
+      "run `mf scene list` for the scene ids"
     );
   }
-  return factory(resolveSceneParams(sceneId, params));
+  return plugin.create(resolveSceneParams(sceneId, params));
 }
 
 export function listScenes(): Array<{ id: string; title: string; defaultHook: string; accentColor: string }> {
-  return Object.values(SCENE_REGISTRY).map((fn) => {
-    const s = fn({});
+  return registry.list("scene").map((p) => {
+    const s = p.create({});
     return {
       id: s.id,
       title: s.title,
