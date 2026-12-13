@@ -25,6 +25,7 @@ Node and npm versions are pinned in `package.json` `engines` and `env.lock.json`
 | `npm run licences` (`-- --check`) | Licence inventory check against `registry/licences.json`; 0 problems expected |
 | `npm run contracts` (`-- --check`) | Write (or check) `contracts/*.schema.json` from the zod contracts |
 | `npm run mf -- doctor` | Machine check before a render (see below) |
+| `npx tsx scripts/qa-defects.ts <clean.mp4...>` | QA defect-injection kit (see QA): makes one bad copy per defect, checks that its target check fails. `--out`, `--report <dir>`, `--only a,b`, `--force`. Exit 1 when a target is missed |
 
 Run `npm test`, `npm run typecheck`, `npm run env:lock -- --check`, `npm run licences -- --check`
 and `npm run contracts -- --check` before you call a change done.
@@ -237,6 +238,15 @@ is cached by file hash in `<studio>/qa/cache/`. Code: `src/qa/analyze.ts` (numbe
 Every check is `advisory`: `qa` never blocks a release until the calibration sitting (QUA-6).
 A failed check has a `code` (for example `Q14_SAFE_ZONE`) and a `hint` with what to change.
 The safe-zone check cannot tell text from other content; it sees motion and non-background pixels.
+`qa` reads the container colour tags (what ffprobe shows), not the H.264 VUI tags; a mismatch
+between the two is not detected.
+
+Defect-injection kit (`src/qa/defects.ts`, `scripts/qa-defects.ts`): 15 defects made with
+ffmpeg from a clean clip, each aimed at one or more checks. Per target the outcome is
+`proven` (fails on the bad copy, passes on the clean one), `missed`, `clean already fails`
+or `skip`. Bad copies go to `<studio>/qa/defects/` (about 85 MB per clean clip); the report
+is `qa-defects.md` + `qa-defects.json`. Not covered by qa v0: a 30 ms A/V shift, banding
+from no dither. Opt-in test: `MF_SLOW_TESTS=1` (`MF_QA_CLEAN_CLIP` picks the clip).
 
 ## Release packs
 
@@ -307,7 +317,8 @@ no `--bare`. Pass file paths to agent calls, not file contents.
 | `src/cli/` | `mf` CLI: `mf.ts`, `envelope.ts`, `doctor.ts` |
 | `src/cli.ts` | `mfjs` CLI |
 | `src/release/` | `mf release`: tool runner, release.json -> pack.json |
-| `src/qa/` | `mf qa check`: analysis and checks |
+| `src/qa/` | `mf qa check`: analysis and checks; `defects.ts` the defect-injection kit |
+| `scripts/` | Repo scripts (`qa-defects.ts`, ...) |
 | `src/agent/call.ts` | Agent-call wrapper and budget guard |
 | `src/core/` | errors, seed finder, pacing, config, env lock, telemetry, RNG, clock |
 | `src/contracts/` | zod contracts; `contracts/` holds the exported JSON Schemas |
