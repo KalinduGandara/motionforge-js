@@ -121,8 +121,11 @@ there first, then here.
 | `E_BUDGET` | 4 | the run would go over its usage budget |
 | `E_STOPPED` | 4 | a STOP file asked the run to stop |
 | `E_INTERRUPTED` | 4 | the run got SIGTERM or SIGINT; resume it |
+| `E_LIMIT_NEAR` | 4 | agent calls in the last 7 days reached 80% of the weekly cap; resume after the reset |
 | `E_TOOL_MISSING` | 5 | a required program (ffmpeg, ffprobe, node) is not found |
 | `E_TOOL_FAILED` | 5 | a program or stage failed while running |
+| `E_AGENT_FAILED` | 5 | an agent call (`claude -p`) failed, timed out or gave no JSON result |
+| `E_AGENT_SCHEMA_FAIL` | 5 | an agent call's answer did not match its schema, also after one retry |
 | `E_DOCTOR_FAILED` | 5 | `mf doctor` found a problem with this machine |
 | `E_REGISTRY_DUPLICATE` | 5 | two plugins of one kind use the same id (framework bug) |
 | `E_INTERNAL` | 5 | a bug in the framework, not the user's input |
@@ -141,10 +144,10 @@ Get the full schema with `mf contract describe <name> --json`; check a file with
 | `qa` | Check results; the summary lists exactly the failed gating checks |
 | `pack` | Release pack for one platform |
 | `state` | Run state; a failed stage needs `{code, hint}` |
-| `usage` | One row per agent call (`usage.jsonl`) |
+| `usage` | One row per agent call attempt (`<studio>/stores/usage.jsonl`); version `0.2.0` adds `ok`, `error_code`, `attempt`, `cost_usd_est` |
 | `concept` | One row of a channel's concept register: id, scene, title, status, date, the 6 axis tags |
 
-Rules: every file carries `schema` and `version` (now `0.1.0`); only major 0 is accepted;
+Rules: every file carries `schema` and `version` (now `0.1.0`; `state` `0.2.0`, `usage` `0.2.0`); only major 0 is accepted;
 objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
 (one of seed / seed_search, sorted events, qa summary) are checked by zod only; the exported
 JSON Schema does not carry them.
@@ -190,6 +193,26 @@ join with their milestones (brief, qa, pack, ...).
   A stage writes into `stages/<name>.tmp/`, renamed only on success, so nothing needs cleaning by hand.
 - A render never runs inside an agent call: the orchestrator starts it as a subprocess.
 
+## Agent calls
+
+Every model call goes through `callAgent()` in `src/agent/call.ts`. Never start `claude` another way.
+
+- It runs `claude -p` with the Pro login (no `--bare`, no API key): `--output-format json`,
+  `--json-schema` (from a zod schema; the answer is checked again with zod), `--model` per call
+  (haiku, sonnet, opus), `--tools` (default none), `--max-turns` (default 3; a schema answer
+  needs 2), `--no-session-persistence`, a timeout (default 300 s). The prompt goes in on stdin.
+- One row per attempt in `<studio>/stores/usage.jsonl` (`usage` contract), failed ones too.
+- Retries: once when the answer does not match the schema (then `E_AGENT_SCHEMA_FAIL`), once
+  when claude exits 143 (then `E_AGENT_FAILED`). A timeout or other failure is not retried.
+- Budget check before every attempt, from the rows of the last 7 days (rolling):
+  5 calls per video run (`E_BUDGET`), 2 calls per week outside runs (`E_BUDGET`), and the stop
+  rule: no new call once the week has 14 calls, 80% of 17 (`E_LIMIT_NEAR`). Counts are calls,
+  not tokens: a script cannot read the Pro weekly %, so also check `/usage` by hand.
+- Run agent calls one after another, never in parallel: the budget check would not see a call
+  that has not finished yet.
+- On timeout or abort the whole process group of `claude` is killed (tools it started too).
+- `MF_CLAUDE_BIN` points to another `claude` program (tests use a fake one).
+
 ## Data folder
 
 Runs, stores and releases go in the studio folder: `$MF_STUDIO`, else `../../studio` from
@@ -215,7 +238,8 @@ This repo makes live videos. Every change to render code follows these steps:
 
 ### Budget
 
-The orchestrator enforces this table (AGE-4, AGE-5). Until it does, stay within it by hand.
+`callAgent()` enforces the call counts of this table (see Agent calls). The weekly %
+limits are not visible to code: check `/usage` by hand.
 
 | Budget | Limit |
 |---|---|
@@ -247,6 +271,7 @@ no `--bare`. Pass file paths to agent calls, not file contents.
 |---|---|
 | `src/cli/` | `mf` CLI: `mf.ts`, `envelope.ts`, `doctor.ts` |
 | `src/cli.ts` | `mfjs` CLI |
+| `src/agent/call.ts` | Agent-call wrapper and budget guard |
 | `src/core/` | errors, seed finder, pacing, config, env lock, telemetry, RNG, clock |
 | `src/contracts/` | zod contracts; `contracts/` holds the exported JSON Schemas |
 | `src/scene/registry.ts` | Plugin registry (scenes now) |

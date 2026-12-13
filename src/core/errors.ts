@@ -34,9 +34,12 @@ export const ERROR_CODES = {
   E_BUDGET: { exit: "budget", about: "the run would go over its usage budget" },
   E_STOPPED: { exit: "budget", about: "a STOP file asked the run to stop" },
   E_INTERRUPTED: { exit: "budget", about: "the run got SIGTERM or SIGINT; resume it" },
+  E_LIMIT_NEAR: { exit: "budget", about: "agent calls this week reached 80% of the weekly cap; resume after the reset" },
   // tool failure (5)
   E_TOOL_MISSING: { exit: "tool", about: "a required program (ffmpeg, ffprobe, node) is not found" },
   E_TOOL_FAILED: { exit: "tool", about: "a program or stage failed while running" },
+  E_AGENT_FAILED: { exit: "tool", about: "an agent call (claude -p) failed, timed out or gave no JSON result" },
+  E_AGENT_SCHEMA_FAIL: { exit: "tool", about: "an agent call's answer did not match its schema, also after one retry" },
   E_DOCTOR_FAILED: { exit: "tool", about: "mf doctor found a problem with this machine" },
   E_REGISTRY_DUPLICATE: { exit: "tool", about: "two plugins of one kind use the same id (framework bug)" },
   E_INTERNAL: { exit: "tool", about: "a bug in the framework (not the user's input)" },
