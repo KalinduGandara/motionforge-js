@@ -28,6 +28,9 @@ export const ERROR_CODES = {
   E_RUN_LOCKED: { exit: "user", about: "another process is running this run now" },
   E_CONCEPT_MISSING: { exit: "user", about: "the scene has no concept, or the channel has no concept register" },
   E_CONCEPT_TAG_UNKNOWN: { exit: "user", about: "a concept tag is not in registry/concept-axes.json" },
+  E_PASTE_INVALID: { exit: "user", about: "a filled analytics paste file has a bad line or value" },
+  E_READ_EARLY: { exit: "user", about: "a day-3 or day-7 read was taken before its day" },
+  E_READ_EXISTS: { exit: "user", about: "this day-3 or day-7 read is already stored" },
   // gate fail (3)
   E_GATE_FAILED: { exit: "gate", about: "a gating check failed" },
   // budget or STOP (4)

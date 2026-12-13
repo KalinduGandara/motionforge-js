@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "Contract name",
+      "type": "string",
+      "const": "read"
+    },
+    "version": {
+      "description": "Semver; supported majors: 0",
+      "type": "string",
+      "pattern": "^(\\d+)\\.(\\d+)\\.(\\d+)$"
+    },
+    "platform": {
+      "type": "string",
+      "const": "youtube"
+    },
+    "video_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "release": {
+      "description": "Release folder (the one with release.json), relative to the channel folder",
+      "type": "string",
+      "minLength": 1
+    },
+    "day": {
+      "anyOf": [
+        {
+          "type": "number",
+          "const": 3
+        },
+        {
+          "type": "number",
+          "const": 7
+        }
+      ]
+    },
+    "uploaded_at": {
+      "description": "ISO 8601 time with offset",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-]\\d{2}:\\d{2})))$"
+    },
+    "read_at": {
+      "description": "When the user read the numbers",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-]\\d{2}:\\d{2})))$"
+    },
+    "age_h": {
+      "description": "Hours from upload to read; at least day x 24; more than (day + 1) x 24 = a late read",
+      "type": "number",
+      "minimum": 0
+    },
+    "views": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "avg_view_pct": {
+      "description": "Average percentage viewed",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "avg_view_s": {
+      "description": "Average view duration in seconds",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "viewed_pct": {
+      "description": "Shorts: 'viewed' share of viewed vs swiped away",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "likes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "comments": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "shares": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "subs_gained": {
+      "description": "Subscribers gained (net, may be negative)",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "platform",
+    "video_id",
+    "title",
+    "release",
+    "day",
+    "uploaded_at",
+    "read_at",
+    "age_h",
+    "views",
+    "avg_view_pct",
+    "avg_view_s",
+    "viewed_pct",
+    "likes",
+    "comments",
+    "shares",
+    "subs_gained",
+    "note"
+  ],
+  "additionalProperties": false,
+  "$id": "motionforge/read.schema.json",
+  "title": "read v0.1.0"
+}

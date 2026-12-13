@@ -1,0 +1,21 @@
+{
+  "schema": "read",
+  "version": "0.1.0",
+  "platform": "youtube",
+  "video_id": "abc123XYZ_0",
+  "title": "Can 1 Ball Pass 25 Gates in 25 Seconds? #shorts",
+  "release": "releases/2026-12-12_gate-drop/pack/2026-12-15_short-final",
+  "day": 3,
+  "uploaded_at": "2026-12-15T17:05:00+00:00",
+  "read_at": "2026-12-18T18:00:00.000Z",
+  "age_h": 72.9,
+  "views": 1234,
+  "avg_view_pct": 74.5,
+  "avg_view_s": 13,
+  "viewed_pct": 68,
+  "likes": 41,
+  "comments": null,
+  "shares": 2,
+  "subs_gained": -1,
+  "note": null
+}

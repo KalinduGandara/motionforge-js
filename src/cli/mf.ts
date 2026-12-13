@@ -20,6 +20,8 @@ import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel, type N
 import { analyze, DEFAULT_SAFE_BOX } from "../qa/analyze.js";
 import { buildReport, safeBoxFromPlatforms, type QaReport } from "../qa/checks.js";
 import { firstError, hasPacks, makePacks, runLink, runReleaseTool, type ToolResult } from "../release/tool.js";
+import { analyticsStatus, appendRead, channelDirOf, dueAt, loadReads, parsePaste, READ_DAYS, templateText, uploadIn, type ReadDay, type Status } from "../analytics/reads.js";
+import type { ReadRow } from "../contracts/read.js";
 import { runDoctor, type DoctorCheck } from "./doctor.js";
 import { emitError, emitOk, type Output } from "./envelope.js";
 
@@ -315,6 +317,81 @@ export function buildProgram(): Command {
         if (out.failed.length) throw withData(new MfError("E_TOOL_FAILED", `${out.failed.length} of ${folders.length} folder(s) failed to import`, "see data.failed; fix those folders and run import again"), out);
         return out;
       });
+    });
+
+  const analytics = program.command("analytics").description("Day-3 / day-7 reads of uploaded Shorts (YouTube): template, paste, status");
+
+  /** Channel folder: --channel, else the folder with channel.json above `from`, else $RELEASE_CHANNEL. */
+  const channelFor = (opt: string | undefined, from: string) => {
+    const dir = opt ?? channelDirOf(from) ?? process.env.RELEASE_CHANNEL;
+    if (!dir || !fs.existsSync(path.join(dir, "channel.json"))) {
+      throw new MfError("E_USAGE", `no channel folder found (${dir ?? "none above " + from})`, "pass --channel channels/<channel> (the folder with channel.json)");
+    }
+    return path.resolve(dir);
+  };
+
+  analytics
+    .command("template")
+    .description("Write the fill-in file for one read of an uploaded Short (into <channel>/analytics/paste/)")
+    .argument("<release>", "release folder (holds release.json and youtube/pack.json)")
+    .option("--day <n>", "3 or 7 (default: the first read not yet stored)")
+    .option("--channel <dir>", "channel folder (default: found above the release folder)")
+    .option("--force", "overwrite an existing fill-in file")
+    .option("--json", "JSON envelope")
+    .action((folder: string, o: { day?: string; channel?: string; force?: boolean }) => {
+      act({ json, text: (d: { file: string; due_from: string; kept: boolean }) => `${d.kept ? "kept (already there; --force to overwrite)" : "wrote"} ${d.file}\ndue from ${d.due_from}` }, () => {
+        const ch = channelFor(o.channel, folder);
+        const u = uploadIn(folder, ch);
+        let day: ReadDay;
+        if (o.day !== undefined) {
+          if (o.day !== "3" && o.day !== "7") throw new MfError("E_USAGE", `--day ${o.day}`, "use --day 3 or --day 7");
+          day = Number(o.day) as ReadDay;
+        } else {
+          const stored = new Set(loadReads(ch).filter((r) => r.video_id === u.video_id).map((r) => r.day));
+          const next = READ_DAYS.find((d) => !stored.has(d));
+          if (next === undefined) throw new MfError("E_READ_EXISTS", `both reads of ${u.video_id ?? u.release} are stored`, "pass --day 3 or --day 7 to make a file for a re-read");
+          day = next;
+        }
+        const text = templateText(u, day);
+        const file = path.join(ch, "analytics", "paste", `${u.video_id}-day${day}.txt`);
+        const kept = fs.existsSync(file) && !o.force;
+        if (!kept) {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, text);
+        }
+        return { file, day, video_id: u.video_id, due_from: dueAt(u.uploaded_at!, day).toISOString(), kept };
+      });
+    });
+
+  analytics
+    .command("paste")
+    .description("Check a filled file and add its read to <channel>/analytics/reads.jsonl (read contract)")
+    .argument("<file>", "the filled file from mf analytics template")
+    .option("--channel <dir>", "channel folder (default: found above the file)")
+    .option("--force", "store a read taken before its day (E_READ_EARLY), or replace a stored read (E_READ_EXISTS; the new row wins)")
+    .option("--json", "JSON envelope")
+    .action((file: string, o: { channel?: string; force?: boolean }) => {
+      act({ json, text: (r: ReadRow) => `stored day-${r.day} read of ${r.video_id} (${r.age_h} h after upload): ${r.views ?? "-"} views, ${r.avg_view_pct ?? "-"}% viewed` }, () => {
+        if (!fs.existsSync(file)) throw new MfError("E_FILE_NOT_FOUND", `${file} does not exist`, "make it with mf analytics template <release>");
+        const ch = channelFor(o.channel, path.dirname(file));
+        const row = parsePaste(fs.readFileSync(file, "utf-8"), ch);
+        appendRead(ch, row, o.force);
+        return row;
+      });
+    });
+
+  analytics
+    .command("status")
+    .description("Uploads and their day-3 / day-7 reads; lists every gap (missing read, upload with no video id)")
+    .option("--channel <dir>", "channel folder (default: found above the current folder, else $RELEASE_CHANNEL)")
+    .option("--json", "JSON envelope")
+    .action((o: { channel?: string }) => {
+      const text = (d: Status) =>
+        [
+          ...d.uploads.map((u) => `${u.release}  ${u.video_id ?? `no video id yet (planned ${u.planned ?? "-"})`}  ${Object.entries(u.reads).map(([k, r]) => `${k} ${r.state}${r.late ? " (late)" : ""}`).join(", ")}`),
+          d.gaps.length ? `gaps:\n  ${d.gaps.join("\n  ")}` : "gaps: none",
+        ].join("\n");
+      act({ json, text }, () => analyticsStatus(channelFor(o.channel, process.cwd())));
     });
 
   const run = program.command("run").description("Runs: start, resume, status (one folder per video in <studio>/runs/)");

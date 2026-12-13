@@ -53,6 +53,9 @@ Form: `mf <noun> <verb> [args] [--json]`.
 | `mf release pack <video>` | Release folder (`UPLOAD.md`, `release.json`) plus `<folder>/<platform>/pack.json` (`pack` contract). `--channel`, `--run <id>` (run_id, framework_version, qa_ref), `--concept <id>`, `--slot`, `--tz`, `--platforms`, `--out`, `--force`. Exit 3 when a platform is blocked (packs are still written) |
 | `mf release done <folder>` | Record an upload: `--platform` (required), `--url`, `--video-id`, `--out`; updates that release's pack.json upload block |
 | `mf release import <folders...>` | One-time import of old `release.json` files into pack.json; folders with packs are skipped. Missing facts say "not recorded"; an unknown AI label is `null` |
+| `mf analytics template <release>` | Fill-in file for one day-3 or day-7 read of an uploaded YouTube Short, in `<channel>/analytics/paste/<video_id>-day<N>.txt`. `--day 3\|7` (default: the first read not stored), `--channel`, `--force` (overwrite the file) |
+| `mf analytics paste <file>` | Check a filled file and append a `read` row to `<channel>/analytics/reads.jsonl`. The upload (release, upload time, time zone) is looked up by video id in the channel's packs, not taken from the file. Refuses a read taken before its day (`E_READ_EARLY`) and a read already stored (`E_READ_EXISTS`) unless `--force` (the new row wins); a bad line or value is `E_PASTE_INVALID` |
+| `mf analytics status` | Uploads and their reads; `gaps` lists each missing read, each planned upload more than 24 h past its time with no video id, an upload with no upload time, and an unreadable pack. `--channel` (default: the folder with channel.json above here, else `$RELEASE_CHANNEL`) |
 | `mf run start <scene.json>` | Create a run folder from a scene file and run its stages. `--id <id>` (default: the scene's `id`, else `<date>_<type>_<seed>`), `--raw-only` (skip the HyperFrames finish) |
 | `mf run resume <id>` | Continue a run. Stages with the same inputs and unchanged outputs are skipped; a finished run does nothing |
 | `mf run status <id>` | Stage table of a run, plus audit gaps (should be none) |
@@ -123,6 +126,9 @@ there first, then here.
 | `E_RUN_LOCKED` | 2 | another process is running this run now |
 | `E_CONCEPT_MISSING` | 2 | the scene has no `concept`, or channel.json has no `concept_register` |
 | `E_CONCEPT_TAG_UNKNOWN` | 2 | a concept tag is not in `registry/concept-axes.json` |
+| `E_PASTE_INVALID` | 2 | a filled analytics paste file has a bad line or value |
+| `E_READ_EARLY` | 2 | a day-3 or day-7 read was taken before its day |
+| `E_READ_EXISTS` | 2 | this day-3 or day-7 read is already stored |
 | `E_GATE_FAILED` | 3 | a gating check failed |
 | `E_BUDGET` | 4 | the run would go over its usage budget |
 | `E_STOPPED` | 4 | a STOP file asked the run to stop |
@@ -152,6 +158,7 @@ Get the full schema with `mf contract describe <name> --json`; check a file with
 | `state` | Run state; a failed stage needs `{code, hint}` |
 | `usage` | One row per agent call attempt (`<studio>/stores/usage.jsonl`); version `0.2.0` adds `ok`, `error_code`, `attempt`, `cost_usd_est` |
 | `concept` | One row of a channel's concept register: id, scene, title, status, date, the 6 axis tags |
+| `read` | One day-3 or day-7 read of an uploaded YouTube Short (`<channel>/analytics/reads.jsonl`): video id, release, day, read time, age, views, % viewed, view duration, viewed vs swiped, likes, comments, shares, subscribers |
 
 Rules: every file carries `schema` and `version` (now `0.1.0`; `state`, `usage`, `pack` `0.2.0`); only major 0 is accepted;
 objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
@@ -248,6 +255,19 @@ or `skip`. Bad copies go to `<studio>/qa/defects/` (about 85 MB per clean clip);
 is `qa-defects.md` + `qa-defects.json`. Not covered by qa v0: a 30 ms A/V shift, banding
 from no dither. Opt-in test: `MF_SLOW_TESTS=1` (`MF_QA_CLEAN_CLIP` picks the clip).
 
+## Analytics reads
+
+Every uploaded Short gets two reads typed in by the user from YouTube Studio: day 3 and day 7.
+The video id comes from `mf release done` (it is written into the pack's `upload` block).
+Routine: `mf analytics status` shows what is due; `mf analytics template <release>` writes the
+fill-in file; the user fills it; `mf analytics paste <file>` stores it. A read is due from
+upload + N x 24 h; a late read still counts (late = more than (N + 1) x 24 h; `age_h` says how late).
+Blank fields stay null; Studio's "—" also means null. Numbers as Studio shows them: `1,234`, `74%`
+(percent fields), `0:13` (duration), `+3` (subscribers). Comments in the file start with `# `.
+`reads.jsonl` is append-only; when a read is pasted again with `--force`, the last row wins.
+YouTube only for now. The Studio exports (`results.jsonl`, ANA-1 Python importer, camelCase
+keys) are a separate store. Code: `src/analytics/reads.ts`. No agent call.
+
 ## Release packs
 
 `mf release` runs the Python release tool of the videos repo **in place** (never copied):
@@ -317,6 +337,7 @@ no `--bare`. Pass file paths to agent calls, not file contents.
 | `src/cli/` | `mf` CLI: `mf.ts`, `envelope.ts`, `doctor.ts` |
 | `src/cli.ts` | `mfjs` CLI |
 | `src/release/` | `mf release`: tool runner, release.json -> pack.json |
+| `src/analytics/` | `mf analytics`: day-3 / day-7 reads |
 | `src/qa/` | `mf qa check`: analysis and checks; `defects.ts` the defect-injection kit |
 | `scripts/` | Repo scripts (`qa-defects.ts`, ...) |
 | `src/agent/call.ts` | Agent-call wrapper and budget guard |

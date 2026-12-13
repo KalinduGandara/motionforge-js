@@ -6,6 +6,7 @@ import { EventsSchema } from "./events.js";
 import { MetricsSchema } from "./metrics.js";
 import { PackSchema } from "./pack.js";
 import { QaSchema } from "./qa.js";
+import { ReadSchema } from "./read.js";
 import { SceneSchema } from "./scene.js";
 import { StateSchema } from "./state.js";
 import { UsageRowSchema } from "./usage.js";
@@ -19,6 +20,7 @@ export const CONTRACTS = {
   state: StateSchema,
   usage: UsageRowSchema,
   concept: ConceptSchema,
+  read: ReadSchema,
 } as const;
 
 export type ContractName = keyof typeof CONTRACTS;
