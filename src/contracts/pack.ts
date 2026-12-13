@@ -5,6 +5,9 @@
 import { z } from "zod/v4";
 import { header, IsoTime, Sha256 } from "./common.js";
 
+/** pack.json version `mf release` writes (0.2.0: title and ai_disclosure.label_on may be null, imported_from). */
+export const PACK_VERSION = "0.2.0";
+
 export const PackSchema = z.strictObject({
   ...header("pack"),
   platform: z.enum(["youtube", "tiktok", "instagram", "facebook"]),
@@ -21,15 +24,15 @@ export const PackSchema = z.strictObject({
       }),
     )
     .min(1),
-  title: z.string().min(1).max(100),
-  description: z.string().max(5000),
+  title: z.string().min(1).max(100).nullable().describe("null on caption-only platforms (TikTok, Instagram)"),
+  description: z.string().max(5000).describe("Description, or the caption on caption-only platforms"),
   hashtags: z.array(z.string().regex(/^[^#\s]+$/)).describe("Without #"),
   pinned_comment: z.string(),
   settings: z.strictObject({
     made_for_kids: z.boolean(),
     category: z.string().optional(),
     ai_disclosure: z.strictObject({
-      label_on: z.boolean(),
+      label_on: z.boolean().nullable().describe("null only in an imported pack whose old file did not record it"),
       reason: z.string().min(1),
     }),
     how_made: z.string().min(1),
@@ -46,4 +49,5 @@ export const PackSchema = z.strictObject({
     video_id: z.string().min(1).nullable(),
     uploaded_at: IsoTime.nullable(),
   }),
+  imported_from: z.string().min(1).optional().describe("Old release.json this pack was imported from once; fields it lacked say 'not recorded'"),
 });

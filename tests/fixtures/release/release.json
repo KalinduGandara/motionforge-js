@@ -1,0 +1,135 @@
+{
+  "created": "2026-12-12T12:09:25+00:00",
+  "title": "Can 1 Ball Pass 25 Gates in 25 Seconds? ⏱️",
+  "source": {
+    "video": null,
+    "post": null,
+    "thumb": null
+  },
+  "video": "short-final.mp4",
+  "thumbnail": null,
+  "sha256": "8b153652517d21945905e7e7d82bad70cc5ea31854cf98925940ac47039761d2",
+  "media": {
+    "duration": 25.25,
+    "width": 1080,
+    "height": 1920,
+    "size_bytes": 4019624,
+    "video_codec": "h264",
+    "audio_codec": "aac",
+    "fps": 60.0,
+    "audio_rate": 48000
+  },
+  "slot": {
+    "utc": "2026-12-15T17:00+00:00",
+    "tz": "America/New_York",
+    "local": "2026-12-15T12:00-05:00",
+    "home_tz": "Asia/Colombo",
+    "home": "2026-12-15T22:30+05:30"
+  },
+  "pinned_comment": "Did you think it would make it? I didn't at gate 20 😅",
+  "disclosure": {
+    "ai_used": false,
+    "reason": "code-made animation; no realistic AI imagery or voice",
+    "how_made": "Simulated in code, no AI video.",
+    "platforms": {
+      "youtube": {
+        "field": "Altered or synthetic content",
+        "answer": "No / label off"
+      },
+      "tiktok": {
+        "field": "AI-generated content label",
+        "answer": "No / label off"
+      },
+      "instagram": {
+        "field": "AI info label",
+        "answer": "No / label off"
+      },
+      "facebook": {
+        "field": "AI info label",
+        "answer": "No / label off"
+      }
+    }
+  },
+  "licences": [
+    "font in scene text: Arial (font:arial): licence for video use NOT confirmed; fix on 20 Dec (decision 32)",
+    "fonts (HyperFrames overlay): Inter, Outfit, JetBrains Mono, Roboto (OFL 1.1)",
+    "sounds and melody: own work, made by code (sample:sfx, sample:instruments, music:midi)",
+    "software: motionforge-js libraries (MIT/Apache/BSD/ISC), ffmpeg (local tool)"
+  ],
+  "platforms": {
+    "youtube": {
+      "title": "Can 1 Ball Pass 25 Gates in 25 Seconds? ⏱️ #shorts",
+      "description": "One ball. 25 sliding gates. 25 seconds on the clock. Every miss bounces it back up.\nSimulated in code, no AI video.\n#shorts #satisfying #physics #simulation",
+      "tags": [
+        "satisfying",
+        "physics",
+        "simulation"
+      ],
+      "category_id": "28",
+      "made_for_kids": false,
+      "playlist": "",
+      "is_short": true,
+      "slot": {
+        "utc": "2026-12-15T17:00+00:00",
+        "tz": "America/New_York",
+        "local": "2026-12-15T12:00-05:00",
+        "home_tz": "Asia/Colombo",
+        "home": "2026-12-15T22:30+05:30"
+      },
+      "issues": []
+    },
+    "tiktok": {
+      "caption": "25 gates. 25 seconds. Can it make it? ⏱️ #satisfying #physics #simulation #fyp",
+      "cover_timestamp_ms": 15000,
+      "slot": {
+        "utc": "2026-12-15T17:00+00:00",
+        "tz": "America/New_York",
+        "local": "2026-12-15T12:00-05:00",
+        "home_tz": "Asia/Colombo",
+        "home": "2026-12-15T22:30+05:30"
+      },
+      "issues": [
+        {
+          "level": "warn",
+          "message": "under 60 s: not eligible for Creator Rewards"
+        }
+      ]
+    },
+    "instagram": {
+      "caption": "One ball vs 25 sliding gates and a 25-second clock ⏱️ Watch till the end.\n#satisfying #physics #simulation #oddlysatisfying",
+      "thumb_offset_ms": 15000,
+      "slot": {
+        "utc": "2026-12-15T17:00+00:00",
+        "tz": "America/New_York",
+        "local": "2026-12-15T12:00-05:00",
+        "home_tz": "Asia/Colombo",
+        "home": "2026-12-15T22:30+05:30"
+      },
+      "issues": []
+    },
+    "facebook": {
+      "title": "Can 1 Ball Pass 25 Gates in 25 Seconds? ⏱️",
+      "description": "Can one ball pass 25 gates in 25 seconds? ⏱️ #satisfying #physics",
+      "slot": {
+        "utc": "2026-12-15T17:00+00:00",
+        "tz": "America/New_York",
+        "local": "2026-12-15T12:00-05:00",
+        "home_tz": "Asia/Colombo",
+        "home": "2026-12-15T22:30+05:30"
+      },
+      "issues": []
+    }
+  },
+  "uploads": [
+    {
+      "platform": "youtube",
+      "url": "https://youtube.com/shorts/abc123XYZ00",
+      "video_id": "abc123XYZ00",
+      "time": "2026-12-15T17:05:00+00:00"
+    }
+  ],
+  "assets": [
+    "font:outfit",
+    "not:in-inventory"
+  ]
+}

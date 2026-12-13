@@ -48,6 +48,10 @@ Form: `mf <noun> <verb> [args] [--json]`.
 | `mf contract validate <name> <file>` | Check a `.json` file, or a `.jsonl` file row by row |
 | `mf novelty check <scene.json>` | Novelty gate on the scene's `concept`: exit 3 (`E_GATE_FAILED`) for a near copy of a recent video or a too-big mechanism cluster; names the colliding axes and what to change. `--channel <channel.json>` (reads its `concept_register`) or `--register <concepts.jsonl>` |
 | `mf qa check <video.mp4>` | Advisory quality checks on one MP4; writes `<name>.qa.json` next to it (`qa` contract). `--out <file>`, `--platforms <platforms.json>` (safe box = strictest `safe_zone`), `--run <id>`, `--no-cache`. Exit 0 even when checks fail (all advisory) |
+| `mf release check <video>` | Platform limits + licence gate for a video and its `<name>_post.json` (Python release tool, in place). Exit 3 (`E_GATE_FAILED`) on an error; issues carry `code` and `hint`. `--channel <dir>`, `--platforms` |
+| `mf release pack <video>` | Release folder (`UPLOAD.md`, `release.json`) plus `<folder>/<platform>/pack.json` (`pack` contract). `--channel`, `--run <id>` (run_id, framework_version, qa_ref), `--concept <id>`, `--slot`, `--tz`, `--platforms`, `--out`, `--force`. Exit 3 when a platform is blocked (packs are still written) |
+| `mf release done <folder>` | Record an upload: `--platform` (required), `--url`, `--video-id`, `--out`; updates that release's pack.json upload block |
+| `mf release import <folders...>` | One-time import of old `release.json` files into pack.json; folders with packs are skipped. Missing facts say "not recorded"; an unknown AI label is `null` |
 | `mf run start <scene.json>` | Create a run folder from a scene file and run its stages. `--id <id>` (default: the scene's `id`, else `<date>_<type>_<seed>`), `--raw-only` (skip the HyperFrames finish) |
 | `mf run resume <id>` | Continue a run. Stages with the same inputs and unchanged outputs are skipped; a finished run does nothing |
 | `mf run status <id>` | Stage table of a run, plus audit gaps (should be none) |
@@ -143,12 +147,12 @@ Get the full schema with `mf contract describe <name> --json`; check a file with
 | `events` | Sim output events: t, class, intensity, material, x, y, id (sorted by t, unique ids) |
 | `metrics` | Pacing numbers of one run (first event, longest quiet stretch, events/s, payoff) |
 | `qa` | Check results; the summary lists exactly the failed gating checks |
-| `pack` | Release pack for one platform |
+| `pack` | Release pack for one platform (`0.2.0`: `title` null on TikTok/Instagram, where `description` is the caption; `imported_from`) |
 | `state` | Run state; a failed stage needs `{code, hint}` |
 | `usage` | One row per agent call attempt (`<studio>/stores/usage.jsonl`); version `0.2.0` adds `ok`, `error_code`, `attempt`, `cost_usd_est` |
 | `concept` | One row of a channel's concept register: id, scene, title, status, date, the 6 axis tags |
 
-Rules: every file carries `schema` and `version` (now `0.1.0`; `state` `0.2.0`, `usage` `0.2.0`); only major 0 is accepted;
+Rules: every file carries `schema` and `version` (now `0.1.0`; `state`, `usage`, `pack` `0.2.0`); only major 0 is accepted;
 objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
 (one of seed / seed_search, sorted events, qa summary) are checked by zod only; the exported
 JSON Schema does not carry them.
@@ -234,6 +238,16 @@ Every check is `advisory`: `qa` never blocks a release until the calibration sit
 A failed check has a `code` (for example `Q14_SAFE_ZONE`) and a `hint` with what to change.
 The safe-zone check cannot tell text from other content; it sees motion and non-background pixels.
 
+## Release packs
+
+`mf release` runs the Python release tool of the videos repo **in place** (never copied):
+`uv run --project $MF_RELEASE_TOOL release <verb> --json`. Default tool folder:
+`<studio>/../related/videos/release`. The tool writes `release.json`; `src/release/convert.ts`
+turns it into one `pack.json` per platform. Licences: `assets` ids from post.json, and ids in
+brackets in the free-text licence lines (for example `(font:arial)`), are looked up in
+`registry/licences.json`; other lines are kept as id `legacy`. Paths in a pack are relative
+to the release folder. Nothing here uploads.
+
 ## Data folder
 
 Runs, stores and releases go in the studio folder: `$MF_STUDIO`, else `../../studio` from
@@ -292,6 +306,7 @@ no `--bare`. Pass file paths to agent calls, not file contents.
 |---|---|
 | `src/cli/` | `mf` CLI: `mf.ts`, `envelope.ts`, `doctor.ts` |
 | `src/cli.ts` | `mfjs` CLI |
+| `src/release/` | `mf release`: tool runner, release.json -> pack.json |
 | `src/qa/` | `mf qa check`: analysis and checks |
 | `src/agent/call.ts` | Agent-call wrapper and budget guard |
 | `src/core/` | errors, seed finder, pacing, config, env lock, telemetry, RNG, clock |

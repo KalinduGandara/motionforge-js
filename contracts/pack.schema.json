@@ -99,11 +99,20 @@
       }
     },
     "title": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 100
+      "description": "null on caption-only platforms (TikTok, Instagram)",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "description": {
+      "description": "Description, or the caption on caption-only platforms",
       "type": "string",
       "maxLength": 5000
     },
@@ -131,7 +140,15 @@
           "type": "object",
           "properties": {
             "label_on": {
-              "type": "boolean"
+              "description": "null only in an imported pack whose old file did not record it",
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "reason": {
               "type": "string",
@@ -233,6 +250,11 @@
         "uploaded_at"
       ],
       "additionalProperties": false
+    },
+    "imported_from": {
+      "description": "Old release.json this pack was imported from once; fields it lacked say 'not recorded'",
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [

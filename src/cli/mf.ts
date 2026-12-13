@@ -10,7 +10,7 @@ import path from "node:path";
 import { Command, CommanderError } from "commander";
 
 import { CONTRACT_NAMES, contractJsonSchema, isContractName, validateContract } from "../contracts/index.js";
-import { MfError } from "../core/errors.js";
+import { MfError, toErrorInfo } from "../core/errors.js";
 import { registry } from "../scene/registry.js";
 import { listScenes } from "../scenes/index.js";
 import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
@@ -19,6 +19,7 @@ import { RUN_STAGES } from "../run/stages.js";
 import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel, type NoveltyResult } from "../concept/novelty.js";
 import { analyze, DEFAULT_SAFE_BOX } from "../qa/analyze.js";
 import { buildReport, safeBoxFromPlatforms, type QaReport } from "../qa/checks.js";
+import { firstError, hasPacks, makePacks, runLink, runReleaseTool, type ToolResult } from "../release/tool.js";
 import { runDoctor, type DoctorCheck } from "./doctor.js";
 import { emitError, emitOk, type Output } from "./envelope.js";
 
@@ -204,6 +205,115 @@ export function buildProgram(): Command {
         const out = o.out ?? path.join(path.dirname(video), `${path.basename(video, path.extname(video))}.qa.json`);
         fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n");
         return { out, seconds: a.seconds, report };
+      });
+    });
+
+  const release = program
+    .command("release")
+    .description("Release packs for manual upload: runs the Python release tool in place ($MF_RELEASE_TOOL) and writes <release>/<platform>/pack.json");
+
+  const gate = (res: ToolResult, data: unknown) => {
+    const e = firstError(res);
+    if (e) throw withData(new MfError("E_GATE_FAILED", `${e.code}: ${e.message}`, e.hint || "see the issues in data"), data);
+  };
+  const issuesText = (res: ToolResult) => {
+    const lines: string[] = [];
+    for (const i of res.licence ?? []) lines.push(`licence   [${i.level}] ${i.code}: ${i.message}${i.hint ? ` (hint: ${i.hint})` : ""}`);
+    for (const [p, r] of Object.entries(res.platforms ?? {})) {
+      lines.push(`${p.padEnd(10)}${r.ok ? "ok" : "BLOCKED"}`);
+      for (const i of r.issues) lines.push(`  [${i.level}] ${i.code}: ${i.message}${i.hint ? ` (hint: ${i.hint})` : ""}`);
+    }
+    return lines.join("\n");
+  };
+  const passThrough = (o: Record<string, unknown>, keys: string[]) =>
+    keys.flatMap((k) => (o[k] === undefined || o[k] === false ? [] : o[k] === true ? [`--${k}`] : [`--${k}`, String(o[k])]));
+
+  release
+    .command("check")
+    .description("Check a video + its post.json for every platform (limits, licence gate); exit 3 on an error")
+    .argument("<video>", "the video; its <name>_post.json sits next to it")
+    .option("--channel <dir>", "channel folder with channel.json (else $RELEASE_CHANNEL)")
+    .option("--platforms <list>", "comma list: youtube,tiktok,instagram,facebook (default all)")
+    .option("--json", "JSON envelope")
+    .action((video: string, o: Record<string, unknown>) => {
+      act({ json, text: issuesText }, () => {
+        const res = runReleaseTool(["check", video, ...passThrough(o, ["channel", "platforms"])]);
+        gate(res, res);
+        return res;
+      });
+    });
+
+  release
+    .command("pack")
+    .description("Build the release folder (UPLOAD.md, release.json) and one pack.json per platform; exit 3 when a platform is blocked")
+    .argument("<video>", "the video; its <name>_post.json sits next to it")
+    .option("--channel <dir>", "channel folder with channel.json (else $RELEASE_CHANNEL)")
+    .option("--run <id>", "the mf run that made the video (fills run_id, framework_version, qa_ref)")
+    .option("--concept <id>", "concept register id of the video")
+    .option("--slot <time>", "upload time 'YYYY-MM-DD HH:MM' in --tz")
+    .option("--tz <zone>", "audience time zone (default: channel.json)")
+    .option("--platforms <list>", "comma list (default all)")
+    .option("--out <dir>", "releases folder (default: the tool's)")
+    .option("--force", "rebuild an existing release folder")
+    .option("--json", "JSON envelope")
+    .action((video: string, o: Record<string, unknown>) => {
+      act({ json, text: (d: ToolResult & { packs: string[] }) => `${issuesText(d)}\nrelease folder: ${d.folder}\n${d.packs.join("\n")}` }, () => {
+        const link = runLink(o.run as string | undefined, o.concept as string | undefined);
+        const res = runReleaseTool(["pack", video, ...passThrough(o, ["channel", "slot", "tz", "platforms", "out", "force"])]);
+        if (!res.folder) throw new MfError("E_TOOL_FAILED", "the release tool did not name the release folder", "run `release pack` by hand to see what happened");
+        const { files } = makePacks(res.folder, link, { channelDir: (o.channel as string | undefined) ?? process.env.RELEASE_CHANNEL, keep: false });
+        const data = { ...res, packs: files };
+        gate(res, data);
+        return data;
+      });
+    });
+
+  release
+    .command("done")
+    .description("Record an upload (video id, time) and update that release's pack.json files")
+    .argument("<folder>", "release folder path, or its name under --out")
+    .requiredOption("--platform <name>", "youtube, tiktok, instagram or facebook")
+    .option("--url <url>", "link to the live post")
+    .option("--video-id <id>", "platform video id (YouTube: read from --url when not given)")
+    .option("--out <dir>", "releases folder (default: the tool's)")
+    .option("--channel <dir>", "channel folder (made_for_kids, if the packs do not have it yet)")
+    .option("--json", "JSON envelope")
+    .action((folder: string, o: Record<string, unknown>) => {
+      act({ json, text: (d: ToolResult) => `${d.platform} done${d.video_id ? ` (video id ${d.video_id})` : ""}; pending: ${d.pending?.join(", ") || "none"}` }, () => {
+        const res = runReleaseTool(["done", folder, ...passThrough({ ...o, "video-id": o.videoId }, ["platform", "url", "video-id", "out"])]);
+        const { files } = makePacks(res.folder!, null, { channelDir: (o.channel as string | undefined) ?? process.env.RELEASE_CHANNEL, keep: true });
+        return { ...res, packs: files };
+      });
+    });
+
+  release
+    .command("import")
+    .description("One-time import: make pack.json files from old release.json files (folders that already have packs are skipped)")
+    .argument("<folders...>", "release folders that hold a release.json")
+    .option("--channel <dir>", "channel folder (made_for_kids when release.json has no YouTube block)")
+    .option("--json", "JSON envelope")
+    .action((folders: string[], o: { channel?: string }) => {
+      type Result = { imported: string[]; skipped: string[]; failed: { folder: string; code: string; message: string }[] };
+      const text = (d: Result) =>
+        [...d.imported.map((f) => `imported ${f}`), ...d.skipped.map((f) => `skipped ${f} (packs exist)`), ...d.failed.map((x) => `FAILED ${x.folder}: ${x.code}: ${x.message}`)].join("\n");
+      act({ json, text }, () => {
+        const out: Result = { imported: [], skipped: [], failed: [] };
+        for (const f of folders) {
+          try {
+            if (hasPacks(f)) {
+              out.skipped.push(f);
+              continue;
+            }
+            // "release.json" is relative to the release folder: no machine path in the pack
+            makePacks(f, null, { channelDir: o.channel, importedFrom: "release.json", keep: true });
+            out.imported.push(f);
+          } catch (err) {
+            const info = toErrorInfo(err);
+            out.failed.push({ folder: f, code: info.code, message: info.message });
+          }
+        }
+        if (out.failed.length) throw withData(new MfError("E_TOOL_FAILED", `${out.failed.length} of ${folders.length} folder(s) failed to import`, "see data.failed; fix those folders and run import again"), out);
+        return out;
       });
     });
 
