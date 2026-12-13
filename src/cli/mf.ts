@@ -6,6 +6,7 @@
  * The older `mfjs` command (src/cli.ts) stays as it is; its commands move here milestone by milestone.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { Command, CommanderError } from "commander";
 
 import { CONTRACT_NAMES, contractJsonSchema, isContractName, validateContract } from "../contracts/index.js";
@@ -16,6 +17,8 @@ import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
 import { auditGaps, loadState, readAudit, resumeRun, runDir, startRun, type RunResult, type RunState } from "../run/orchestrator.js";
 import { RUN_STAGES } from "../run/stages.js";
 import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel, type NoveltyResult } from "../concept/novelty.js";
+import { analyze, DEFAULT_SAFE_BOX } from "../qa/analyze.js";
+import { buildReport, safeBoxFromPlatforms, type QaReport } from "../qa/checks.js";
 import { runDoctor, type DoctorCheck } from "./doctor.js";
 import { emitError, emitOk, type Output } from "./envelope.js";
 
@@ -172,6 +175,35 @@ export function buildProgram(): Command {
         const result = { ...checkNovelty(concept as never, loadRegister(regFile, vocab), vocab), register: regFile };
         if (!result.ok) throw withData(new MfError("E_GATE_FAILED", result.failures[0]!, result.suggestions[0] ?? "change the concept"), result);
         return result;
+      });
+    });
+
+  const qa = program.command("qa").description("Quality checks on a rendered video (advisory)");
+
+  qa
+    .command("check")
+    .description("Check one MP4 (colour tags, timing, hook, safe zone, flashes, loudness, sound) and write qa.json; all checks are advisory")
+    .argument("<video>", "MP4 file")
+    .option("--out <file>", "where to write qa.json (default: <video name>.qa.json next to the video)")
+    .option("--platforms <file>", "platforms.json; the safe box is the strictest safe_zone in it (default box x 120-960, y 270-1250 at 1080x1920)")
+    .option("--run <id>", "run id to record in qa.json")
+    .option("--no-cache", "analyse again even if the file was analysed before")
+    .option("--json", "JSON envelope")
+    .action((video: string, o: { out?: string; platforms?: string; run?: string; cache: boolean }) => {
+      const text = (d: { out: string; seconds: number; report: QaReport }) => {
+        const rows = d.report.checks.map((c) => `${c.result.toUpperCase().padEnd(5)} ${c.id.padEnd(18)} ${String(c.value).padEnd(10)} limit ${String(c.threshold).padEnd(10)}${c.hint ? `  ${c.hint}` : ""}`);
+        const failed = d.report.checks.filter((c) => c.result === "fail").length;
+        return [...rows, `${failed} advisory fail(s); nothing blocks (advisory only). Wrote ${d.out} (${d.seconds} s)`].join("\n");
+      };
+      act({ json, text }, async () => {
+        const box = o.platforms ? safeBoxFromPlatforms(o.platforms) : DEFAULT_SAFE_BOX;
+        const a = await analyze(video, box, { cache: o.cache });
+        const report = buildReport(a, o.run ? { runId: o.run } : {});
+        const res = validateContract("qa", report);
+        if (!res.ok) throw new MfError("E_INTERNAL", `qa report does not match the qa contract: ${res.errors[0]}`, "this is a framework bug; report the command and the message");
+        const out = o.out ?? path.join(path.dirname(video), `${path.basename(video, path.extname(video))}.qa.json`);
+        fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n");
+        return { out, seconds: a.seconds, report };
       });
     });
 

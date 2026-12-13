@@ -47,6 +47,7 @@ Form: `mf <noun> <verb> [args] [--json]`.
 | `mf contract describe <name>` | JSON Schema of one contract. Read this instead of the source |
 | `mf contract validate <name> <file>` | Check a `.json` file, or a `.jsonl` file row by row |
 | `mf novelty check <scene.json>` | Novelty gate on the scene's `concept`: exit 3 (`E_GATE_FAILED`) for a near copy of a recent video or a too-big mechanism cluster; names the colliding axes and what to change. `--channel <channel.json>` (reads its `concept_register`) or `--register <concepts.jsonl>` |
+| `mf qa check <video.mp4>` | Advisory quality checks on one MP4; writes `<name>.qa.json` next to it (`qa` contract). `--out <file>`, `--platforms <platforms.json>` (safe box = strictest `safe_zone`), `--run <id>`, `--no-cache`. Exit 0 even when checks fail (all advisory) |
 | `mf run start <scene.json>` | Create a run folder from a scene file and run its stages. `--id <id>` (default: the scene's `id`, else `<date>_<type>_<seed>`), `--raw-only` (skip the HyperFrames finish) |
 | `mf run resume <id>` | Continue a run. Stages with the same inputs and unchanged outputs are skipped; a finished run does nothing |
 | `mf run status <id>` | Stage table of a run, plus audit gaps (should be none) |
@@ -213,6 +214,26 @@ Every model call goes through `callAgent()` in `src/agent/call.ts`. Never start 
 - On timeout or abort the whole process group of `claude` is killed (tools it started too).
 - `MF_CLAUDE_BIN` points to another `claude` program (tests use a fake one).
 
+## QA
+
+`mf qa check` reads only the MP4 (ffprobe + ffmpeg; about 1-5 s for a 25 s Short). Analysis
+is cached by file hash in `<studio>/qa/cache/`. Code: `src/qa/analyze.ts` (numbers),
+`src/qa/checks.ts` (thresholds, codes, hints).
+
+| Check | Pass when (start value, not yet calibrated) |
+|---|---|
+| `Q-04.*` | yuv420p; primaries, transfer and matrix tagged bt709; range tagged tv |
+| `Q-06.*` | 60 or 30 fps; decoded frames = fps x duration +/- 1; no black or frozen stretch > 0.1 s |
+| `Q-13.*` | first visible change <= 1.0 s; no stretch without visible change > 3 s |
+| `Q-14.*` | <= 10% of the motion, and <= 10% of the outside area (p95), outside the safe box (x 120-960, y 270-1250 at 1080x1920; only checked on 9:16) |
+| `Q-19.flashes` | <= 3 flashes in any 1 s (WCAG 2.3.1; luma stand-in, frame to frame, no red-flash test) |
+| `Q-09.*` | -14 +/- 1 LUFS; true peak <= -1 dBTP; 0 clipped samples; LRA 4-8 LU |
+| `Q-11.*` | no silence below -50 dBFS > 0.5 s; energy above 8 kHz >= -50 dB of the total |
+
+Every check is `advisory`: `qa` never blocks a release until the calibration sitting (QUA-6).
+A failed check has a `code` (for example `Q14_SAFE_ZONE`) and a `hint` with what to change.
+The safe-zone check cannot tell text from other content; it sees motion and non-background pixels.
+
 ## Data folder
 
 Runs, stores and releases go in the studio folder: `$MF_STUDIO`, else `../../studio` from
@@ -271,6 +292,7 @@ no `--bare`. Pass file paths to agent calls, not file contents.
 |---|---|
 | `src/cli/` | `mf` CLI: `mf.ts`, `envelope.ts`, `doctor.ts` |
 | `src/cli.ts` | `mfjs` CLI |
+| `src/qa/` | `mf qa check`: analysis and checks |
 | `src/agent/call.ts` | Agent-call wrapper and budget guard |
 | `src/core/` | errors, seed finder, pacing, config, env lock, telemetry, RNG, clock |
 | `src/contracts/` | zod contracts; `contracts/` holds the exported JSON Schemas |
