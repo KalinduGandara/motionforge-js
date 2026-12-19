@@ -259,9 +259,14 @@ export const packStage: SceneStageDef = {
     const rendered = path.join(ctx.depDir("render") ?? "", "short.mp4");
     const duration = (await probe(rendered)).duration_s;
     if (!duration) throw new MfError("E_TOOL_FAILED", `no duration for ${rendered}`, "check the render output");
-    // The release tool reads <stem>_post.json next to <stem>.mp4; the video is a link, not a copy.
+    // The release tool reads <stem>_post.json next to <stem>.mp4. It resolves symlinks, so use a
+    // hard link (a copy only across disks).
     const video = path.join(ctx.workDir, `${runId}.mp4`);
-    fs.symlinkSync(path.relative(ctx.workDir, rendered), video);
+    try {
+      fs.linkSync(rendered, video);
+    } catch {
+      fs.copyFileSync(rendered, video);
+    }
     fs.writeFileSync(path.join(ctx.workDir, `${runId}_post.json`), JSON.stringify(packPost(post, duration), null, 2) + "\n");
     // --force: the folder belongs to this run; a rebuild keeps its upload records.
     const res = runReleaseTool(["pack", video, "--channel", make.channel, "--out", path.join(make.channel, "releases"), "--force"]);
