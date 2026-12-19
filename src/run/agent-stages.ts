@@ -3,7 +3,9 @@
  * (budget, usage row, schema check) and is an agentStage: a code change does not repeat the
  * call; a new PROMPT_VERSION or model does. The agent gets no tools, so the few facts it needs
  * are written into the prompt (design D6).
- *   brief  sonnet: brief text + scene params + concept axes -> brief.md, scene.json
+ *   brief         sonnet: brief text + scene params + concept axes -> brief.md, scene.json
+ *   release_text  haiku: titles, descriptions, hashtags, captions -> short_post.json; code adds
+ *                 the fixed fields (how-made, AI flag, assets, licences, slot, YouTube settings)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +20,8 @@ import { MfError } from "../core/errors.js";
 import { registry } from "../scene/registry.js";
 import "../scenes/index.js";
 import { describeSceneParams, hasParamSchema, SCENE_PARAM_SCHEMAS } from "../scenes/params.js";
-import type { MakeInputs, PreSceneStageDef } from "./orchestrator.js";
+import { inventoryFile } from "../release/tool.js";
+import type { MakeInputs, PreSceneStageDef, SceneStageDef } from "./orchestrator.js";
 
 export const BRIEF_PROMPT_VERSION = 1;
 export const BRIEF_MODEL = "sonnet";
@@ -206,5 +209,113 @@ export const briefStage: PreSceneStageDef = {
     fs.writeFileSync(path.join(ctx.workDir, "answer.json"), JSON.stringify(answer, null, 2) + "\n");
     fs.writeFileSync(path.join(ctx.workDir, "scene.json"), JSON.stringify(sceneFromBrief(answer, make, runId), null, 2) + "\n");
     fs.writeFileSync(path.join(ctx.workDir, "brief.md"), briefMarkdown(answer, make));
+  },
+};
+
+// ---------------------------------------------------------------- release text
+
+export const RELEASE_TEXT_PROMPT_VERSION = 1;
+export const RELEASE_TEXT_MODEL = "haiku";
+export const HOW_MADE = "Simulated in code, no AI video.";
+
+const Hashtag = z.string().regex(/^[A-Za-z0-9_]+$/).describe("without #");
+
+export function releaseTextAnswerSchema() {
+  const title = z.string().min(1).max(100);
+  return z.strictObject({
+    title: title.describe("Main title; states the real question or outcome"),
+    description: z.string().min(1).max(500).describe("1-3 lines"),
+    hashtags: z.array(Hashtag).min(3).max(6),
+    pinned_comment: z.string().min(1).max(300).describe("A real question to the viewer"),
+    youtube: z.strictObject({ title, description: z.string().min(1).max(1000), tags: z.array(z.string().min(1).max(60)).min(1).max(15) }),
+    tiktok: z.strictObject({ caption: z.string().min(1).max(2200) }),
+    instagram: z.strictObject({ caption: z.string().min(1).max(2200) }),
+    facebook: z.strictObject({ title, description: z.string().min(1).max(1000) }),
+  });
+}
+
+export type ReleaseTextAnswer = z.output<ReturnType<typeof releaseTextAnswerSchema>>;
+
+export function buildReleaseTextPrompt(make: MakeInputs, briefMd: string, scene: { type: string; params: Record<string, unknown> }): string {
+  const ch = loadChannel(make.channel);
+  const titleMax = ch.json.titles?.target_max_chars ?? 60;
+  return [
+    "mf stage: release_text",
+    "",
+    `Write the post text for one YouTube Short of the channel "${ch.json.name ?? "?"}" (${ch.json.style ?? "code-made 2D physics simulations"}).`,
+    "The same video also goes to TikTok, Instagram Reels and Facebook. Answer only with the JSON the schema asks for.",
+    "",
+    "The brief:",
+    briefMd.trim(),
+    "",
+    `Scene: ${scene.type}, params ${JSON.stringify(scene.params)} (the numbers in the text must match these).`,
+    "",
+    "Rules:",
+    `- title: at most ${titleMax} characters; honest: it states the real question or outcome, no false claims; do not spoil the ending.`,
+    "- description: 1-3 short lines. A how-made line is added by code; do not write one.",
+    "- hashtags: 3-6, without #, relevant (for example satisfying, physics, simulation).",
+    "- #shorts only in the YouTube title or description, never in the TikTok, Instagram or Facebook text.",
+    "- pinned_comment: a real question (prediction or vote).",
+    "- youtube: title (may end with #shorts), description with hashtags, tags (plain words).",
+    "- tiktok / instagram caption: one or two lines plus hashtags. facebook: title and description.",
+  ].join("\n");
+}
+
+interface InventoryRecord {
+  id: string;
+  kind: string;
+  name?: string;
+  licence: string;
+  inUse?: boolean;
+}
+
+/** Design D5: every font, sample and music record in use (what the render path can draw on). */
+export function renderAssets(file = inventoryFile()): InventoryRecord[] {
+  const j = JSON.parse(fs.readFileSync(file, "utf-8")) as { records: InventoryRecord[] };
+  return j.records.filter((r) => ["font", "sample", "music"].includes(r.kind) && r.inUse === true);
+}
+
+function withHowMade(text: string): string {
+  return text.includes(HOW_MADE) ? text : `${text.trimEnd()}\n${HOW_MADE}`;
+}
+
+/** post.json for the release tool: the model's text plus the fields code owns. */
+export function fillPost(a: ReleaseTextAnswer, make: MakeInputs): Record<string, unknown> {
+  const ch = loadChannel(make.channel).json as { youtube?: { category_id?: unknown }; made_for_kids?: unknown };
+  const assets = renderAssets();
+  const youtube: Record<string, unknown> = { ...a.youtube, description: withHowMade(a.youtube.description) };
+  if (typeof ch.youtube?.category_id === "string") youtube.category_id = ch.youtube.category_id;
+  if (typeof ch.made_for_kids === "boolean") youtube.made_for_kids = ch.made_for_kids;
+  return {
+    title: a.title,
+    description: withHowMade(a.description),
+    hashtags: a.hashtags,
+    pinned_comment: a.pinned_comment,
+    ...(make.slot ? { upload_slot: make.slot } : {}),
+    how_made: HOW_MADE,
+    licences: assets.map((r) => `${r.name ?? r.id} (${r.id}): ${r.licence}`),
+    assets: assets.map((r) => r.id),
+    ai_used: false,
+    platforms: { youtube, tiktok: { ...a.tiktok }, instagram: { ...a.instagram }, facebook: { ...a.facebook } },
+  };
+}
+
+export const releaseTextStage: SceneStageDef = {
+  name: "release_text",
+  deps: ["brief"],
+  agentStage: true,
+  workingCopy: { from: "short_post.json", to: "post.json" },
+  // Not the render: its bytes differ run to run, and a re-render must not repeat this call.
+  inputs: (s, o) => ({ type: s.type, params: s.params, slot: o.make?.slot ?? null, prompt_version: RELEASE_TEXT_PROMPT_VERSION, model: RELEASE_TEXT_MODEL }),
+  async run(ctx) {
+    const make = ctx.options.make;
+    if (!make) throw new MfError("E_INTERNAL", "the release_text stage runs only in a make run", "this is a framework bug");
+    const briefDir = ctx.depDir("brief");
+    if (!briefDir) throw new MfError("E_INTERNAL", "release_text has no brief output", "this is a framework bug");
+    const prompt = buildReleaseTextPrompt(make, fs.readFileSync(path.join(briefDir, "brief.md"), "utf-8"), ctx.scene);
+    fs.writeFileSync(path.join(ctx.workDir, "prompt.txt"), prompt + "\n");
+    const { data } = await callAgent({ stage: "release_text", runId: path.basename(ctx.runDir), prompt, schema: releaseTextAnswerSchema(), model: RELEASE_TEXT_MODEL, signal: ctx.signal });
+    fs.writeFileSync(path.join(ctx.workDir, "answer.json"), JSON.stringify(data, null, 2) + "\n");
+    fs.writeFileSync(path.join(ctx.workDir, "short_post.json"), JSON.stringify(fillPost(data, make), null, 2) + "\n");
   },
 };

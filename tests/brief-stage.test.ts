@@ -8,21 +8,12 @@ import { validateContract } from "../src/contracts/index.js";
 import { loadVocabulary } from "../src/concept/novelty.js";
 import { beginRun, loadState, runDir } from "../src/run/orchestrator.js";
 import { briefAnswerSchema, briefStage, buildBriefPrompt, paramAnswerSchema, sceneFromBrief } from "../src/run/agent-stages.js";
+import { GOOD_BRIEF } from "./fixtures/agent/answers.js";
 
 /** AGE-6 T-004: brief stage (FR-002), with a fake `claude`. */
 
 const FAKE = path.resolve(import.meta.dirname, "fixtures", "agent", "fake-claude.mjs");
 
-export const GOOD_BRIEF = {
-  hook: "10 gates. 8 seconds. Can it?",
-  beats: ["Ball drops at 0 s; first gate hit at 0.4 s", "Misses push it back up", "Last gate with 0.6 s left"],
-  payoff: "MADE IT with 0.6 s to spare",
-  title_idea: "Can 1 Ball Pass 10 Gates in 8 Seconds?",
-  params: { gates: 10, limitSec: 8 },
-  duration_s: 14,
-  seed_candidates: 30,
-  concept: { mechanism: "gravity-drop", rule: "timer", outcome: "beat-the-clock", look: "atelier-dark", sound: "foley-kalimba", title_pattern: "how-many" },
-};
 
 const MAKE = { type: "gate-drop", idea: "10 gates in 8 seconds, a much faster gate drop", channel: "" };
 
