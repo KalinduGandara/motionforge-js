@@ -13,6 +13,15 @@
  * - A STOP file (studio folder or run folder) is checked before every stage (B6).
  * - SIGTERM / SIGINT: the running stage is killed, recorded as failed (E_INTERRUPTED), exit 4.
  * - After a hard kill (SIGKILL, power loss) resume repairs state and audit first (see recover()).
+ *
+ * Opt-in per stage (AGE-6, used by `mf run make`; `mf run start` tables use none of them):
+ * - needsScene false: the stage runs before scene.json exists (the brief writes it).
+ * - workingCopy: after the stage is done, stages/<name>/<from> is copied to <run>/<to> only if
+ *   <to> is missing. The user edits the copy; delete it to take the stage's answer again.
+ * - agentStage: the inputs hash leaves out the code identity, so a code change does not repeat a
+ *   model call (the stage puts its prompt version and model into its inputs instead).
+ * - pauseAfter "brief": in a make run whose brief is not approved yet, the run stops after this
+ *   stage (exit 0, status paused). `mf run resume` approves the brief and goes on.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -22,6 +31,7 @@ import type { SceneSchema } from "../contracts/scene.js";
 import { STATE_VERSION, type StateSchema } from "../contracts/state.js";
 import type { z } from "zod/v4";
 import { MfError, toErrorInfo, type ErrorCode } from "../core/errors.js";
+import { resolveSceneParams, SceneParamError } from "../scenes/params.js";
 import { getFrameworkVersion } from "../core/framework-version.js";
 import { studioDir } from "../cli/doctor.js";
 import { canonicalJson, codeIdentity, listFiles, outputsHash, sha256 } from "./hash.js";
@@ -32,9 +42,20 @@ export type RunState = z.output<typeof StateSchema>;
 export type StageState = RunState["stages"][number];
 export type StageName = StageState["name"];
 
+/** What `mf run make` was given (AGE-6). Its presence marks a make run. */
+export interface MakeInputs {
+  type: string;
+  idea: string;
+  /** Absolute path of the channel folder (channel.json, platforms.json, concepts.jsonl). */
+  channel: string;
+  /** Upload time 'YYYY-MM-DD HH:MM' in the channel's time zone. */
+  slot?: string;
+}
+
 export interface RunOptions {
   /** Skip the HyperFrames finish (faster; tests use it). */
   raw_only?: boolean;
+  make?: MakeInputs;
 }
 
 export interface StageContext {
@@ -49,15 +70,36 @@ export interface StageContext {
   signal: AbortSignal;
 }
 
-export interface StageDef {
+/** Context of a stage that runs before scene.json exists. */
+export type PreSceneContext = Omit<StageContext, "scene">;
+
+interface StageBase {
   name: StageName;
   deps: StageName[];
+  /** Copy stages/<name>/<from> to <run>/<to> after the stage, only if <to> is missing. */
+  workingCopy?: { from: string; to: string };
+  /** In a make run, stop after this stage until this approval is given (by `mf run resume`). */
+  pauseAfter?: "brief";
+  /** A model call: the code identity is not part of the inputs hash. */
+  agentStage?: boolean;
+}
+
+export interface SceneStageDef extends StageBase {
+  needsScene?: true;
   /** The part of the scene and options this stage reads; it goes into inputs_hash. */
-  inputs(scene: Scene, options: RunOptions): unknown;
+  inputs(scene: Scene, options: RunOptions, runDir: string): unknown;
   /** A reason to skip the stage for this scene (status "skipped"), or null. */
   skipReason?(scene: Scene, options: RunOptions): string | null;
   run(ctx: StageContext): Promise<void>;
 }
+
+export interface PreSceneStageDef extends StageBase {
+  needsScene: false;
+  inputs(options: RunOptions, runDir: string): unknown;
+  run(ctx: PreSceneContext): Promise<void>;
+}
+
+export type StageDef = SceneStageDef | PreSceneStageDef;
 
 export interface RunResult {
   id: string;
@@ -65,6 +107,8 @@ export interface RunResult {
   state: RunState;
   /** Stages that ran in this call (not skipped by hash). */
   ran: StageName[];
+  /** Set when the run stopped to wait for an approval (`mf run resume` gives it). */
+  paused?: { after: StageName; approval: "brief" };
 }
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -126,7 +170,7 @@ export function loadState(id: string): RunState {
 export interface AuditRow {
   ts: string;
   run_id: string;
-  event: "run_start" | "run_end" | "stage_start" | "stage_end" | "stage_skip" | "stop";
+  event: "run_start" | "run_end" | "stage_start" | "stage_end" | "stage_skip" | "stop" | "pause";
   stage?: StageName;
   attempt?: number;
   status?: string;
@@ -250,21 +294,32 @@ export async function startRun(
   checkTable(table);
   const scene = loadScene(sceneFile);
   const id = opts.id ?? defaultRunId(scene);
+  createRun(id, table, opts.options ?? {}, scene);
+  return execute(id, table, opts.command ?? "mf run start");
+}
+
+/** Create a run folder with no scene yet (a stage of the table writes it), then run it (AGE-6). */
+export async function beginRun(id: string, table: StageDef[], opts: { options: RunOptions; command?: string }): Promise<RunResult> {
+  checkTable(table);
+  createRun(id, table, opts.options, null);
+  return execute(id, table, opts.command ?? "mf run make");
+}
+
+function createRun(id: string, table: StageDef[], options: RunOptions, scene: Scene | null): void {
   if (!ID_RE.test(id)) throw new MfError("E_USAGE", `run id "${id}" has characters that are not allowed`, "use letters, digits, '.', '_' and '-'");
   const dir = runDir(id);
   if (fs.existsSync(dir)) throw new MfError("E_RUN_EXISTS", `run "${id}" already exists in ${runsDir()}`, `continue it with \`mf run resume ${id}\`, or pass another --id`);
   fs.mkdirSync(path.join(dir, "stages"), { recursive: true });
-  writeJsonAtomic(path.join(dir, "scene.json"), scene);
-  writeJsonAtomic(path.join(dir, "options.json"), opts.options ?? {});
+  if (scene) writeJsonAtomic(path.join(dir, "scene.json"), scene);
+  writeJsonAtomic(path.join(dir, "options.json"), options);
   saveState(dir, newState(id, table));
-  return execute(id, table, opts.command ?? "mf run start");
 }
 
-/** Continue a run: finished stages with the same hash are skipped. */
+/** Continue a run: finished stages with the same hash are skipped. In a make run, resume also approves the brief. */
 export async function resumeRun(id: string, table: StageDef[], opts: { command?: string } = {}): Promise<RunResult> {
   checkTable(table);
   loadState(id);
-  return execute(id, table, opts.command ?? "mf run resume");
+  return execute(id, table, opts.command ?? "mf run resume", { approve: true });
 }
 
 /**
@@ -301,7 +356,17 @@ async function recover(dir: string, id: string, state: RunState): Promise<void> 
   }
 }
 
-async function execute(id: string, table: StageDef[], command: string): Promise<RunResult> {
+/** A make run's scene must also fit its type's param schema (SCE-1 codes, exit 2). */
+function checkParams(file: string, scene: Scene): void {
+  try {
+    resolveSceneParams(scene.type, scene.params);
+  } catch (err) {
+    if (err instanceof SceneParamError) throw new MfError(err.code, `${file}: ${err.message}`, err.hint);
+    throw err;
+  }
+}
+
+async function execute(id: string, table: StageDef[], command: string, opts: { approve?: boolean } = {}): Promise<RunResult> {
   const dir = runDir(id);
   const unlock = lock(dir, id);
   const ctrl = new AbortController();
@@ -319,8 +384,16 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
   try {
     audit(dir, { run_id: id, event: "run_start", command });
     const state = loadState(id);
-    const scene = loadScene(path.join(dir, "scene.json"));
     const options = readJson(path.join(dir, "options.json")) as RunOptions;
+    const sceneFile = path.join(dir, "scene.json");
+    const loadRunScene = (): Scene => {
+      const s = loadScene(sceneFile);
+      if (options.make) checkParams(sceneFile, s);
+      return s;
+    };
+    // A make run has no scene.json until its brief stage is done.
+    let scene: Scene | null = options.make && !fs.existsSync(sceneFile) ? null : loadRunScene();
+    if (opts.approve && options.make) state.approvals.brief = true;
 
     // Stages in the table that the state does not have yet (table grew) start as todo.
     for (const s of table) {
@@ -332,6 +405,27 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
 
     const code = codeIdentity();
     const outHashes = new Map<StageName, string>();
+    /** After a done stage (ran or skipped by hash): working copy, then maybe the pause. */
+    const afterDone = (def: StageDef): RunResult["paused"] => {
+      if (def.workingCopy) {
+        const to = path.join(dir, def.workingCopy.to);
+        if (!fs.existsSync(to)) {
+          const from = path.join(dir, "stages", def.name, def.workingCopy.from);
+          if (!fs.existsSync(from)) throw new MfError("E_INTERNAL", `stage "${def.name}" did not write ${def.workingCopy.from}`, "this is a framework bug");
+          fs.copyFileSync(from, to);
+          if (def.workingCopy.to === "scene.json") scene = loadRunScene();
+        }
+      }
+      if (def.pauseAfter && options.make && !state.approvals[def.pauseAfter]) {
+        audit(dir, { run_id: id, event: "pause", stage: def.name, reason: `waiting for the ${def.pauseAfter} check; run \`mf run resume ${id}\`` });
+        return { after: def.name, approval: def.pauseAfter };
+      }
+      return undefined;
+    };
+    const pausedResult = (paused: NonNullable<RunResult["paused"]>): RunResult => {
+      audit(dir, { run_id: id, event: "run_end", status: "paused" });
+      return { id, dir, state, ran, paused };
+    };
     for (const def of table) {
       if (ctrl.signal.aborted) throw interruptedError();
       const st = state.stages.find((x) => x.name === def.name)!;
@@ -344,11 +438,15 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
         throw new MfError("E_STOPPED", `STOP file found before stage "${def.name}": ${stop}`, `delete ${stop}, then \`mf run resume ${id}\``);
       }
 
+      if (def.needsScene !== false && scene === null) {
+        throw new MfError("E_INTERNAL", `stage "${def.name}" needs scene.json, but no stage before it made one`, "fix the stage table");
+      }
       const deps = Object.fromEntries(def.deps.map((d) => [d, outHashes.get(d) ?? null]));
-      const inputsHash = sha256(canonicalJson({ stage: def.name, inputs: def.inputs(scene, options), code, deps }));
+      const inputs = def.needsScene === false ? def.inputs(options, dir) : def.inputs(scene!, options, dir);
+      const inputsHash = sha256(canonicalJson({ stage: def.name, inputs, code: def.agentStage ? null : code, deps }));
       const finalDir = path.join(dir, "stages", def.name);
 
-      const skip = def.skipReason?.(scene, options) ?? null;
+      const skip = def.needsScene === false ? null : (def.skipReason?.(scene!, options) ?? null);
       if (skip !== null) {
         fs.rmSync(finalDir, { recursive: true, force: true });
         const empty = outputsHash([], dir)!;
@@ -364,6 +462,8 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
       if (st.status === "done" && st.inputs_hash === inputsHash && st.outputs_hash && outputsHash(st.outputs, dir) === st.outputs_hash) {
         outHashes.set(def.name, st.outputs_hash);
         audit(dir, { run_id: id, event: "stage_skip", stage: def.name, inputs_hash: inputsHash, outputs_hash: st.outputs_hash, reason: "same inputs, outputs unchanged" });
+        const paused = afterDone(def);
+        if (paused) return pausedResult(paused);
         continue;
       }
 
@@ -377,8 +477,7 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
 
       // Everything from here to the end row is inside the try, so every start gets an end.
       try {
-        await def.run({
-          scene,
+        const ctx: PreSceneContext = {
           options,
           runDir: dir,
           workDir,
@@ -387,7 +486,9 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
             const d = path.join(dir, "stages", name);
             return fs.existsSync(d) ? d : null;
           },
-        });
+        };
+        if (def.needsScene === false) await def.run(ctx);
+        else await def.run({ ...ctx, scene: scene! });
         if (ctrl.signal.aborted) throw new Error("interrupted");
         fs.rmSync(finalDir, { recursive: true, force: true });
         fs.renameSync(workDir, finalDir);
@@ -410,6 +511,9 @@ async function execute(id: string, table: StageDef[], command: string): Promise<
         fs.rmSync(workDir, { recursive: true, force: true });
         throw new MfError(code2, signalName ? info.message : `stage "${def.name}" failed: ${info.message}`, info.hint);
       }
+      if (ctrl.signal.aborted) throw interruptedError();
+      const paused = afterDone(def);
+      if (paused) return pausedResult(paused);
     }
     if (ctrl.signal.aborted) throw interruptedError();
     audit(dir, { run_id: id, event: "run_end", status: "done" });
