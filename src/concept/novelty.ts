@@ -98,7 +98,7 @@ export function loadRegister(file: string, vocab: Vocabulary): ConceptRow[] {
 }
 
 /** Register rows newest first (by date; for the same date, later lines first). */
-function newestFirst(rows: ConceptRow[]): ConceptRow[] {
+export function newestFirst(rows: ConceptRow[]): ConceptRow[] {
   return rows
     .map((r, i) => ({ r, i }))
     .sort((a, b) => (a.r.date === b.r.date ? b.i - a.i : a.r.date < b.r.date ? 1 : -1))
