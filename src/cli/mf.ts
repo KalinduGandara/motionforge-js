@@ -16,6 +16,7 @@ import { listScenes } from "../scenes/index.js";
 import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
 import { auditGaps, loadState, readAudit, resumeRun, runDir, startRun, type RunResult, type RunState } from "../run/orchestrator.js";
 import { RUN_STAGES } from "../run/stages.js";
+import { makeRun, tableFor } from "../run/make.js";
 import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel, type NoveltyResult } from "../concept/novelty.js";
 import { analyze, DEFAULT_SAFE_BOX } from "../qa/analyze.js";
 import { buildReport, safeBoxFromPlatforms, type QaReport } from "../qa/checks.js";
@@ -394,12 +395,49 @@ export function buildProgram(): Command {
       act({ json, text }, () => analyticsStatus(channelFor(o.channel, process.cwd())));
     });
 
-  const run = program.command("run").description("Runs: start, resume, status (one folder per video in <studio>/runs/)");
+  const run = program.command("run").description("Runs: make, start, resume, status (one folder per video in <studio>/runs/)");
 
   const stageTable = (st: RunState) =>
     st.stages.map((x) => `${x.name.padEnd(12)} ${x.status.padEnd(8)} attempts ${x.attempts}${x.error ? `  ${x.error.code}: ${x.error.hint}` : ""}`).join("\n");
-  const runText = (d: RunResult) => `run ${d.id} (${d.dir})\nran: ${d.ran.join(", ") || "nothing (all up to date)"}\n${stageTable(d.state)}`;
-  const runData = (r: RunResult) => ({ id: r.id, dir: r.dir, ran: r.ran, state: r.state });
+  /** Release folder of a run whose pack stage is done (from stages/pack/pack.json). */
+  const releaseFolder = (r: RunResult): string | null => {
+    const f = path.join(r.dir, "stages", "pack", "pack.json");
+    return fs.existsSync(f) ? ((JSON.parse(fs.readFileSync(f, "utf-8")) as { folder?: string }).folder ?? null) : null;
+  };
+  type RunOut = ReturnType<typeof runData>;
+  const runText = (d: RunOut) => {
+    const lines = [`run ${d.id} (${d.dir})`, `ran: ${d.ran.join(", ") || "nothing (all up to date)"}`, stageTable(d.state)];
+    if (d.paused) {
+      lines.push(
+        "",
+        `PAUSED after ${d.paused.after}: check the brief before the render.`,
+        `  read  ${path.join(d.dir, "stages", "brief", "brief.md")}`,
+        `  edit  ${path.join(d.dir, "scene.json")} (optional)`,
+        `  then  mf run resume ${d.id}`
+      );
+    }
+    if (d.release_folder) lines.push("", `release folder: ${d.release_folder}`, `post text: ${path.join(d.dir, "post.json")} (edit it and resume to rebuild the pack)`);
+    return lines.join("\n");
+  };
+  const runData = (r: RunResult) => ({ id: r.id, dir: r.dir, ran: r.ran, state: r.state, paused: r.paused ?? null, release_folder: releaseFolder(r) });
+
+  run
+    .command("make")
+    .description("Make one Short from a scene type and an idea: brief call, novelty gate, pause for your check, then (after resume) seed search, render, qa, release-text call, release pack")
+    .argument("<type>", "scene type (see `mf scene list`)")
+    .option("--idea <text>", "what the Short is about")
+    .option("--channel <dir>", "channel folder with channel.json (else $RELEASE_CHANNEL)")
+    .option("--id <id>", "run id (default <date>_<type>)")
+    .option("--slot <time>", "upload time 'YYYY-MM-DD HH:MM' in the channel's audience time zone")
+    .option("--raw-only", "skip the HyperFrames finish (faster)")
+    .option("--json", "JSON envelope")
+    .action((type: string, o: { idea?: string; channel?: string; id?: string; slot?: string; rawOnly?: boolean }) =>
+      act({ json, text: runText }, async () => {
+        const channel = o.channel ?? process.env.RELEASE_CHANNEL;
+        if (!channel) throw new MfError("E_USAGE", "no channel folder", "pass --channel <dir> (or set RELEASE_CHANNEL)");
+        return runData(await makeRun(type, o.idea ?? "", { channel, id: o.id, slot: o.slot, rawOnly: o.rawOnly }));
+      })
+    );
 
   run
     .command("start")
@@ -416,10 +454,10 @@ export function buildProgram(): Command {
 
   run
     .command("resume")
-    .description("Continue a run; stages with the same inputs and unchanged outputs are skipped")
+    .description("Continue a run; stages with the same inputs and unchanged outputs are skipped. For a make run this also approves the brief")
     .argument("<id>", "run id")
     .option("--json", "JSON envelope")
-    .action((id: string) => act({ json, text: runText }, async () => runData(await resumeRun(id, RUN_STAGES))));
+    .action((id: string) => act({ json, text: runText }, async () => runData(await resumeRun(id, tableFor(id)))));
 
   run
     .command("status")

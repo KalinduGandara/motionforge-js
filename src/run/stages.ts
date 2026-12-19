@@ -4,6 +4,7 @@
  *   render       `mfjs render` with the chosen seed
  *   novelty      concept gate on scene.json against the channel's register (make runs)
  *   qa           advisory qa v0 checks on the render (make runs)
+ *   pack         release folder + pack.json per platform with the release tool (make runs)
  * Renders run as subprocesses, never inside a model call (plan 3.1).
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -14,8 +15,9 @@ import { validateContract } from "../contracts/index.js";
 import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel } from "../concept/novelty.js";
 import { REPO_ROOT } from "../core/env-lock.js";
 import { MfError } from "../core/errors.js";
-import { ANALYSIS_VERSION, analyze } from "../qa/analyze.js";
+import { ANALYSIS_VERSION, analyze, probe } from "../qa/analyze.js";
 import { buildReport, safeBoxFromPlatforms } from "../qa/checks.js";
+import { firstError, makePacks, runLink, runReleaseTool } from "../release/tool.js";
 import { fileSha256 } from "./hash.js";
 import type { RunOptions, Scene, SceneStageDef, StageContext, StageDef } from "./orchestrator.js";
 
@@ -216,5 +218,57 @@ export const qaStage: SceneStageDef = {
     if (!res.ok) throw new MfError("E_INTERNAL", `qa report does not match the qa contract: ${res.errors[0]}`, "this is a framework bug");
     // Advisory: failed checks are in the report; they never fail the stage (QUA-6 decides gating).
     fs.writeFileSync(path.join(ctx.workDir, "qa.json"), JSON.stringify(report, null, 2) + "\n");
+  },
+};
+
+/**
+ * The pack's copy of post.json: TikTok / Instagram cover times at the middle of the video when
+ * the user's post.json has none (FR-008). The user's object is not changed.
+ */
+export function packPost(post: Record<string, unknown>, durationS: number): Record<string, unknown> {
+  const mid = Math.round((durationS * 1000) / 2);
+  const out = structuredClone(post) as Record<string, unknown> & { platforms?: Record<string, Record<string, unknown>> };
+  const pl = (out.platforms ??= {});
+  pl.tiktok = { ...pl.tiktok };
+  pl.instagram = { ...pl.instagram };
+  pl.tiktok.cover_timestamp_ms ??= mid;
+  pl.instagram.thumb_offset_ms ??= mid;
+  return out;
+}
+
+export const packStage: SceneStageDef = {
+  name: "pack",
+  deps: ["render", "qa", "release_text"],
+  // The user's post.json (working copy) and the channel files the release tool reads.
+  inputs: (_s, o, runDir) => ({
+    post_sha: shaOrNull(path.join(runDir, "post.json")),
+    channel_sha: shaOrNull(channelFiles(o).channel),
+    platforms_sha: shaOrNull(channelFiles(o).platforms),
+  }),
+  async run(ctx) {
+    const make = ctx.options.make!;
+    const runId = path.basename(ctx.runDir);
+    const postFile = path.join(ctx.runDir, "post.json");
+    if (!fs.existsSync(postFile)) throw new MfError("E_FILE_NOT_FOUND", `${postFile} does not exist`, "delete it only to take the release-text answer again; resume makes it from stages/release_text/short_post.json");
+    let post: Record<string, unknown>;
+    try {
+      post = JSON.parse(fs.readFileSync(postFile, "utf-8"));
+    } catch (err) {
+      throw new MfError("E_JSON_PARSE", `${postFile}: ${(err as Error).message}`, "fix the JSON syntax, then resume");
+    }
+    const rendered = path.join(ctx.depDir("render") ?? "", "short.mp4");
+    const duration = (await probe(rendered)).duration_s;
+    if (!duration) throw new MfError("E_TOOL_FAILED", `no duration for ${rendered}`, "check the render output");
+    // The release tool reads <stem>_post.json next to <stem>.mp4; the video is a link, not a copy.
+    const video = path.join(ctx.workDir, `${runId}.mp4`);
+    fs.symlinkSync(path.relative(ctx.workDir, rendered), video);
+    fs.writeFileSync(path.join(ctx.workDir, `${runId}_post.json`), JSON.stringify(packPost(post, duration), null, 2) + "\n");
+    // --force: the folder belongs to this run; a rebuild keeps its upload records.
+    const res = runReleaseTool(["pack", video, "--channel", make.channel, "--out", path.join(make.channel, "releases"), "--force"]);
+    if (!res.folder) throw new MfError("E_TOOL_FAILED", "the release tool did not name the release folder", "run `mf release pack` by hand to see what happened");
+    const { files } = makePacks(res.folder, runLink(runId, undefined), { channelDir: make.channel, keep: false });
+    fs.writeFileSync(path.join(ctx.workDir, "pack.json"), JSON.stringify({ folder: res.folder, packs: files, ok: res.ok }, null, 2) + "\n");
+    const e = firstError(res);
+    if (e) throw new MfError("E_GATE_FAILED", `release pack blocked: ${e.code}: ${e.message}`, e.hint || `fix ${postFile}, then \`mf run resume ${runId}\``);
   },
 };
