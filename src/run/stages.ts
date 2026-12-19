@@ -1,17 +1,23 @@
 /**
- * Real stage table for `mf run` (AGE-4). Only two stages are real for now; the other stage
- * names (brief, qa, pack, ...) join the table with their own milestones.
+ * Real stages for `mf run` (AGE-4, AGE-6):
  *   seed_search  `mfjs find` when the scene asks for a search; skipped for a fixed seed
  *   render       `mfjs render` with the chosen seed
+ *   novelty      concept gate on scene.json against the channel's register (make runs)
+ *   qa           advisory qa v0 checks on the render (make runs)
  * Renders run as subprocesses, never inside a model call (plan 3.1).
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { validateContract } from "../contracts/index.js";
+import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel } from "../concept/novelty.js";
 import { REPO_ROOT } from "../core/env-lock.js";
 import { MfError } from "../core/errors.js";
-import type { Scene, StageContext, StageDef } from "./orchestrator.js";
+import { ANALYSIS_VERSION, analyze } from "../qa/analyze.js";
+import { buildReport, safeBoxFromPlatforms } from "../qa/checks.js";
+import { fileSha256 } from "./hash.js";
+import type { RunOptions, Scene, SceneStageDef, StageContext, StageDef } from "./orchestrator.js";
 
 /** File (in the stage's work folder) holding the process group id of a running subprocess. */
 export const PGID_FILE = ".pgid";
@@ -165,3 +171,50 @@ export const renderStage: StageDef = {
 };
 
 export const RUN_STAGES: StageDef[] = [seedSearchStage, renderStage];
+
+/** Files of the channel folder a make run reads. */
+export function channelFiles(o: RunOptions): { channel: string; register: string; platforms: string } {
+  if (!o.make) throw new MfError("E_INTERNAL", "this stage runs only in a make run (it needs the channel folder)", "this is a framework bug");
+  const channel = path.join(o.make.channel, "channel.json");
+  let platformsFile = "platforms.json";
+  try {
+    const j = JSON.parse(fs.readFileSync(channel, "utf-8")) as { platforms_file?: unknown };
+    if (typeof j.platforms_file === "string") platformsFile = j.platforms_file;
+  } catch {
+    // reported by registerFromChannel below with a clear code
+  }
+  return { channel, register: registerFromChannel(channel), platforms: path.resolve(o.make.channel, platformsFile) };
+}
+
+const shaOrNull = (file: string) => (fs.existsSync(file) ? fileSha256(file) : null);
+
+export const noveltyStage: SceneStageDef = {
+  name: "novelty",
+  deps: [],
+  pauseAfter: "brief",
+  // The register is an input: a video registered later makes the gate run again (no model call).
+  inputs: (s, o) => ({ concept: s.concept ?? null, register_sha: shaOrNull(channelFiles(o).register) }),
+  async run(ctx) {
+    const concept = ctx.scene.concept;
+    if (!concept) throw new MfError("E_CONCEPT_MISSING", "scene.json has no \"concept\"", "add concept {mechanism, rule, outcome, look, sound, title_pattern} to the run's scene.json; tags: registry/concept-axes.json");
+    const vocab = loadVocabulary();
+    const result = checkNovelty(concept, loadRegister(channelFiles(ctx.options).register, vocab), vocab);
+    if (!result.ok) throw new MfError("E_GATE_FAILED", `novelty gate: ${result.failures.join("; ")}`, result.suggestions[0] ?? "change the concept in the run's scene.json, then resume");
+    fs.writeFileSync(path.join(ctx.workDir, "novelty.json"), JSON.stringify(result, null, 2) + "\n");
+  },
+};
+
+export const qaStage: SceneStageDef = {
+  name: "qa",
+  deps: ["render"],
+  inputs: (_s, o) => ({ platforms_sha: shaOrNull(channelFiles(o).platforms), analysis_version: ANALYSIS_VERSION }),
+  async run(ctx) {
+    const video = path.join(ctx.depDir("render") ?? "", "short.mp4");
+    const a = await analyze(video, safeBoxFromPlatforms(channelFiles(ctx.options).platforms));
+    const report = buildReport(a, { runId: path.basename(ctx.runDir) });
+    const res = validateContract("qa", report);
+    if (!res.ok) throw new MfError("E_INTERNAL", `qa report does not match the qa contract: ${res.errors[0]}`, "this is a framework bug");
+    // Advisory: failed checks are in the report; they never fail the stage (QUA-6 decides gating).
+    fs.writeFileSync(path.join(ctx.workDir, "qa.json"), JSON.stringify(report, null, 2) + "\n");
+  },
+};
