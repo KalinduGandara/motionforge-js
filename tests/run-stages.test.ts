@@ -62,11 +62,16 @@ describe("novelty stage (FR-003)", () => {
     expect(after).toBe(0);
   });
 
-  // A video added to the register later makes the gate run again (no agent call involved).
-  it("a changed register re-runs the gate", async () => {
+  // T-010 review: the register is not an input. Adding this Short's own row (as AGENTS.md says to do
+  // when it is scheduled) must not make a later resume collide with itself; a concept edit re-checks.
+  it("adding the Short's own register row does not re-run the gate; a concept edit does", async () => {
     await startRun(writeScene(AXES_NEW), [noveltyStage], { id: "n3", options: options() });
-    expect((await resumeRun("n3", [noveltyStage])).ran).toEqual([]);
     fs.appendFileSync(path.join(channel, "concepts.jsonl"), JSON.stringify({ schema: "concept", version: "0.1.0", concept_id: "c2", scene: "gate-drop", title: "Gate drop", status: "scheduled", date: "2026-12-15", axes: AXES_NEW }) + "\n");
+    expect((await resumeRun("n3", [noveltyStage])).ran).toEqual([]);
+
+    const sceneFile = path.join(runDir("n3"), "scene.json");
+    const scene = JSON.parse(fs.readFileSync(sceneFile, "utf-8"));
+    fs.writeFileSync(sceneFile, JSON.stringify({ ...scene, concept: AXES_LIVE }));
     const e = await resumeRun("n3", [noveltyStage]).catch((x) => x);
     expect(e.code).toBe("E_GATE_FAILED");
   });

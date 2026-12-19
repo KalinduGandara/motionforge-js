@@ -203,12 +203,12 @@ Two stage tables (`src/run/stages.ts`, `src/run/make.ts`):
 | Stage | Does | Writes |
 |---|---|---|
 | `brief` | Agent call (sonnet, no tools): idea + scene type + param ranges + concept vocabulary + the 10 newest register rows -> hook, beats, payoff, title idea, params, duration, concept | `prompt.txt`, `answer.json`, `scene.json` (seed search), `brief.md` |
-| `novelty` | Novelty gate on `scene.json` `concept` against the channel register; fail = exit 3 | `novelty.json` |
-| (pause) | Run stops here, exit 0, "PAUSED". Read `stages/brief/brief.md`, edit `scene.json` if needed, then `mf run resume <id>` | |
+| `novelty` | Novelty gate on `scene.json` `concept` against the channel register; fail = exit 3. Runs again only when the concept changes (not when the register does, so the Short's own row never collides) | `novelty.json` |
+| (pause) | Run stops here, exit 0, "PAUSED". Read `stages/brief/brief.md`, edit `scene.json` if needed, then `mf run resume <id>`. A run that stopped before this point (failed brief, STOP, kill) still pauses here on resume | |
 | `seed_search`, `render` | As in `mf run start` | |
 | `qa` | qa v0 on the render (safe box from the channel's platforms file); advisory, never fails the stage | `qa.json` |
 | `release_text` | Agent call (haiku, no tools): brief.md + params -> titles, captions, hashtags, pinned comment. Code fills how-made line, `ai_used` false, `assets` (inventory fonts/samples/music in use), licence lines, slot, YouTube category and made-for-kids | `prompt.txt`, `answer.json`, `short_post.json` |
-| `pack` | Release tool `pack --force` into `<channel>/releases/` (post.json + cover times at the middle when missing), then pack.json per platform with run_id and qa_ref. A blocked platform = `E_GATE_FAILED`: fix `post.json`, resume | `pack.json` (folder, packs, ok), `<id>_post.json` |
+| `pack` | Release tool `pack --force` into `<channel>/releases/` (post.json + cover times at the middle when missing), then pack.json per platform with run_id and qa_ref (`concept_id` null). Slot: `post.json` `upload_slot`, else the earlier pack's slot, so a rebuild keeps the folder and its upload records. A blocked platform = `E_GATE_FAILED`: fix `post.json`, resume | `pack.json` (folder, packs, ok, slot, tz), `<id>_post.json` |
 
 Make-run rules:
 
@@ -220,7 +220,9 @@ Make-run rules:
   does not depend on the render, so a re-render does not repeat it either. Two agent calls per
   Short; the review call comes later (AGE-9).
 - The pause is only in make runs; `mf run start` runs never pause. `--json` output carries
-  `paused` {`after`, `approval`} and, after the pack, `release_folder`.
+  `paused` {`after`, `approval`} and, once the pack stage is done, `release_folder`.
+- Agent stages read every file they need (channel, vocabulary, licence inventory) before the call,
+  so a bad file fails without a call.
 - Nothing is uploaded and the concept register is not written: add the register row by hand
   when the Short is scheduled, upload by hand, then `mf release done`.
 

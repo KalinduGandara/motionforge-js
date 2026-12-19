@@ -147,8 +147,7 @@ export function buildBriefPrompt(make: MakeInputs): string {
   ].join("\n");
 }
 
-export function sceneFromBrief(a: BriefAnswer, make: MakeInputs, runId: string): Record<string, unknown> {
-  const ch = loadChannel(make.channel);
+export function sceneFromBrief(a: BriefAnswer, make: MakeInputs, runId: string, ch = loadChannel(make.channel)): Record<string, unknown> {
   const scene = {
     schema: "scene",
     version: "0.1.0",
@@ -202,12 +201,15 @@ export const briefStage: PreSceneStageDef = {
     const make = ctx.options.make;
     if (!make) throw new MfError("E_INTERNAL", "the brief stage runs only in a make run", "this is a framework bug");
     const runId = path.basename(ctx.runDir);
+    // Every file is read before the call, so a bad file never costs a call.
+    const ch = loadChannel(make.channel);
+    const schema = briefAnswerSchema(make.type, loadVocabulary());
     const prompt = buildBriefPrompt(make);
     fs.writeFileSync(path.join(ctx.workDir, "prompt.txt"), prompt + "\n");
-    const { data } = await callAgent({ stage: "brief", runId, prompt, schema: briefAnswerSchema(make.type, loadVocabulary()), model: BRIEF_MODEL, signal: ctx.signal });
+    const { data } = await callAgent({ stage: "brief", runId, prompt, schema, model: BRIEF_MODEL, signal: ctx.signal });
     const answer = data as BriefAnswer;
     fs.writeFileSync(path.join(ctx.workDir, "answer.json"), JSON.stringify(answer, null, 2) + "\n");
-    fs.writeFileSync(path.join(ctx.workDir, "scene.json"), JSON.stringify(sceneFromBrief(answer, make, runId), null, 2) + "\n");
+    fs.writeFileSync(path.join(ctx.workDir, "scene.json"), JSON.stringify(sceneFromBrief(answer, make, runId, ch), null, 2) + "\n");
     fs.writeFileSync(path.join(ctx.workDir, "brief.md"), briefMarkdown(answer, make));
   },
 };
@@ -280,9 +282,13 @@ function withHowMade(text: string): string {
 }
 
 /** post.json for the release tool: the model's text plus the fields code owns. */
-export function fillPost(a: ReleaseTextAnswer, make: MakeInputs): Record<string, unknown> {
-  const ch = loadChannel(make.channel).json as { youtube?: { category_id?: unknown }; made_for_kids?: unknown };
-  const assets = renderAssets();
+export function fillPost(
+  a: ReleaseTextAnswer,
+  make: MakeInputs,
+  files: { channel: ReturnType<typeof loadChannel>; assets: InventoryRecord[] } = { channel: loadChannel(make.channel), assets: renderAssets() }
+): Record<string, unknown> {
+  const ch = files.channel.json as { youtube?: { category_id?: unknown }; made_for_kids?: unknown };
+  const assets = files.assets;
   const youtube: Record<string, unknown> = { ...a.youtube, description: withHowMade(a.youtube.description) };
   if (typeof ch.youtube?.category_id === "string") youtube.category_id = ch.youtube.category_id;
   if (typeof ch.made_for_kids === "boolean") youtube.made_for_kids = ch.made_for_kids;
@@ -312,10 +318,12 @@ export const releaseTextStage: SceneStageDef = {
     if (!make) throw new MfError("E_INTERNAL", "the release_text stage runs only in a make run", "this is a framework bug");
     const briefDir = ctx.depDir("brief");
     if (!briefDir) throw new MfError("E_INTERNAL", "release_text has no brief output", "this is a framework bug");
+    // Every file is read before the call, so a bad file never costs a call.
+    const files = { channel: loadChannel(make.channel), assets: renderAssets() };
     const prompt = buildReleaseTextPrompt(make, fs.readFileSync(path.join(briefDir, "brief.md"), "utf-8"), ctx.scene);
     fs.writeFileSync(path.join(ctx.workDir, "prompt.txt"), prompt + "\n");
     const { data } = await callAgent({ stage: "release_text", runId: path.basename(ctx.runDir), prompt, schema: releaseTextAnswerSchema(), model: RELEASE_TEXT_MODEL, signal: ctx.signal });
     fs.writeFileSync(path.join(ctx.workDir, "answer.json"), JSON.stringify(data, null, 2) + "\n");
-    fs.writeFileSync(path.join(ctx.workDir, "short_post.json"), JSON.stringify(fillPost(data, make), null, 2) + "\n");
+    fs.writeFileSync(path.join(ctx.workDir, "short_post.json"), JSON.stringify(fillPost(data, make, files), null, 2) + "\n");
   },
 };

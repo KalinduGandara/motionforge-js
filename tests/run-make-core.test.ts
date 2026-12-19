@@ -16,6 +16,7 @@ const code = vi.hoisted(() => ({ commit: "c1" as string | null, dirty: null as s
 vi.mock("../src/run/hash.js", async (orig) => ({ ...(await orig<typeof import("../src/run/hash.js")>()), codeIdentity: () => ({ ...code }) }));
 
 const calls: Record<string, number> = {};
+const fail = { brief: false };
 const count = (n: string) => (calls[n] = (calls[n] ?? 0) + 1);
 
 const MAKE = { type: "gate-drop", idea: "ten gates in eight seconds", channel: "/tmp/ch" };
@@ -30,6 +31,7 @@ const TABLE: StageDef[] = [
     inputs: (o) => ({ make: o.make, prompt_version: 1 }),
     async run(ctx) {
       count("brief");
+      if (fail.brief) throw new MfError("E_BUDGET", "test: budget refused", "test");
       const scene = { schema: "scene", version: "0.1.0", type: ctx.options.make!.type, params: { gates: 10 }, seed_search: { count: 5 }, format: "9:16", fps: 60, duration_s: 20, theme: "kinetic-atelier" };
       fs.writeFileSync(path.join(ctx.workDir, "scene.json"), JSON.stringify(scene, null, 2));
       fs.writeFileSync(path.join(ctx.workDir, "brief.md"), `# ${ctx.options.make!.idea}\n`);
@@ -65,6 +67,7 @@ beforeEach(() => {
   studio = fs.mkdtempSync(path.join(os.tmpdir(), "mf-make-core-"));
   process.env.MF_STUDIO = studio;
   for (const k of Object.keys(calls)) delete calls[k];
+  fail.brief = false;
   code.commit = "c1";
   code.dirty = null;
 });
@@ -102,6 +105,23 @@ describe("run make core (AGE-6 T-003)", () => {
     expect(auditGaps(audit)).toEqual([]);
     expect(audit.filter((r) => r.event === "pause").length).toBe(1);
     expect(audit.filter((r) => r.event === "run_end").map((r) => r.status)).toEqual(["paused", "done", "done"]);
+  });
+
+  // FR-004 (T-010 review): a run that stopped before the pause (here: the brief failed) still pauses
+  // after novelty on resume; only a resume that starts with novelty done approves the brief.
+  it("a resume after a failure before the pause still pauses", async () => {
+    fail.brief = true;
+    const e = await beginRun("p0", TABLE, { options: { make: MAKE } }).catch((x) => x);
+    expect(e.code).toBe("E_BUDGET");
+    fail.brief = false;
+
+    const second = await resumeRun("p0", TABLE);
+    expect(second.ran).toEqual(["brief", "novelty"]);
+    expect(second.paused).toEqual({ after: "novelty", approval: "brief" });
+    expect(loadState("p0").approvals.brief).toBe(false);
+    expect(calls.render).toBeUndefined();
+
+    expect((await resumeRun("p0", TABLE)).ran).toEqual(["render"]);
   });
 
   // FR-004: an edit of the root scene.json during the pause is used by later stages; the brief does not run again

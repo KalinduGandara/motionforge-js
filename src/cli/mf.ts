@@ -16,7 +16,7 @@ import { listScenes } from "../scenes/index.js";
 import { describeSceneParams, hasParamSchema } from "../scenes/params.js";
 import { auditGaps, loadState, readAudit, resumeRun, runDir, startRun, type RunResult, type RunState } from "../run/orchestrator.js";
 import { RUN_STAGES } from "../run/stages.js";
-import { makeRun, tableFor } from "../run/make.js";
+import { makeRun, releaseFolderOf, tableFor } from "../run/make.js";
 import { checkNovelty, loadRegister, loadVocabulary, registerFromChannel, type NoveltyResult } from "../concept/novelty.js";
 import { analyze, DEFAULT_SAFE_BOX } from "../qa/analyze.js";
 import { buildReport, safeBoxFromPlatforms, type QaReport } from "../qa/checks.js";
@@ -400,10 +400,6 @@ export function buildProgram(): Command {
   const stageTable = (st: RunState) =>
     st.stages.map((x) => `${x.name.padEnd(12)} ${x.status.padEnd(8)} attempts ${x.attempts}${x.error ? `  ${x.error.code}: ${x.error.hint}` : ""}`).join("\n");
   /** Release folder of a run whose pack stage is done (from stages/pack/pack.json). */
-  const releaseFolder = (r: RunResult): string | null => {
-    const f = path.join(r.dir, "stages", "pack", "pack.json");
-    return fs.existsSync(f) ? ((JSON.parse(fs.readFileSync(f, "utf-8")) as { folder?: string }).folder ?? null) : null;
-  };
   type RunOut = ReturnType<typeof runData>;
   const runText = (d: RunOut) => {
     const lines = [`run ${d.id} (${d.dir})`, `ran: ${d.ran.join(", ") || "nothing (all up to date)"}`, stageTable(d.state)];
@@ -419,7 +415,7 @@ export function buildProgram(): Command {
     if (d.release_folder) lines.push("", `release folder: ${d.release_folder}`, `post text: ${path.join(d.dir, "post.json")} (edit it and resume to rebuild the pack)`);
     return lines.join("\n");
   };
-  const runData = (r: RunResult) => ({ id: r.id, dir: r.dir, ran: r.ran, state: r.state, paused: r.paused ?? null, release_folder: releaseFolder(r) });
+  const runData = (r: RunResult) => ({ id: r.id, dir: r.dir, ran: r.ran, state: r.state, paused: r.paused ?? null, release_folder: releaseFolderOf(r.dir, r.state) });
 
   run
     .command("make")

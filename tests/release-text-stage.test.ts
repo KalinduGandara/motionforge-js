@@ -102,6 +102,17 @@ describe("release-text stage (FR-007)", () => {
     expect(JSON.parse(fs.readFileSync(rootPost, "utf-8")).title).toBe("My own title");
   });
 
+  // T-010 review: the channel file is read before the call, so a bad file fails before a paid call
+  // (else the call is logged ok, the stage fails, and resume pays for it again).
+  it("a bad channel.json fails the stage before the call", async () => {
+    await beginRun("t3", [briefStage], { options: { make: make() } });
+    expect(readUsage().length).toBe(1);
+    fs.writeFileSync(path.join(channel, "channel.json"), "{ not json");
+    const e = await resumeRun("t3", TABLE).catch((x) => x);
+    expect(e.code).toBeTruthy();
+    expect(readUsage().length).toBe(1);
+  });
+
   // The text depends on the numbers in the scene: a param edit asks for new text (one more call).
   it("a scene param edit runs the release-text call again", async () => {
     await beginRun("t2", TABLE, { options: { make: make() } });

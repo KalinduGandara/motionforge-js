@@ -10,7 +10,7 @@ import { MfError } from "../core/errors.js";
 import { registry } from "../scene/registry.js";
 import "../scenes/index.js";
 import { briefStage, releaseTextStage } from "./agent-stages.js";
-import { beginRun, runDir, type RunOptions, type RunResult, type StageDef } from "./orchestrator.js";
+import { beginRun, runDir, type RunOptions, type RunResult, type RunState, type StageDef } from "./orchestrator.js";
 import { noveltyStage, packStage, qaStage, renderStage, RUN_STAGES, seedSearchStage } from "./stages.js";
 
 export const MAKE_STAGES: StageDef[] = [briefStage, noveltyStage, seedSearchStage, renderStage, qaStage, releaseTextStage, packStage];
@@ -23,6 +23,16 @@ export function tableFor(id: string): StageDef[] {
     return (JSON.parse(fs.readFileSync(file, "utf-8")) as RunOptions).make ? MAKE_STAGES : RUN_STAGES;
   } catch {
     return RUN_STAGES; // the orchestrator reports the broken file with its own code
+  }
+}
+
+/** The release folder of a run, only when its pack stage is done (an earlier pack.json can outlive a failed pack). */
+export function releaseFolderOf(dir: string, state: RunState): string | null {
+  if (state.stages.find((s) => s.name === "pack")?.status !== "done") return null;
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(dir, "stages", "pack", "pack.json"), "utf-8")) as { folder?: string }).folder ?? null;
+  } catch {
+    return null;
   }
 }
 

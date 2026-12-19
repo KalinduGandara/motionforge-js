@@ -21,7 +21,8 @@
  * - agentStage: the inputs hash leaves out the code identity, so a code change does not repeat a
  *   model call (the stage puts its prompt version and model into its inputs instead).
  * - pauseAfter "brief": in a make run whose brief is not approved yet, the run stops after this
- *   stage (exit 0, status paused). `mf run resume` approves the brief and goes on.
+ *   stage (exit 0, status paused). `mf run resume` after the pause approves the brief and goes on;
+ *   a resume of a run that stopped earlier still pauses.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -393,7 +394,11 @@ async function execute(id: string, table: StageDef[], command: string, opts: { a
     };
     // A make run has no scene.json until its brief stage is done.
     let scene: Scene | null = options.make && !fs.existsSync(sceneFile) ? null : loadRunScene();
-    if (opts.approve && options.make) state.approvals.brief = true;
+    // Resume approves the brief only once the run has paused: the pause stage was done when it started.
+    if (opts.approve && options.make) {
+      const gate = table.find((s) => s.pauseAfter === "brief");
+      if (gate && state.stages.find((x) => x.name === gate.name)?.status === "done") state.approvals.brief = true;
+    }
 
     // Stages in the table that the state does not have yet (table grew) start as todo.
     for (const s of table) {
@@ -412,7 +417,8 @@ async function execute(id: string, table: StageDef[], command: string, opts: { a
         if (!fs.existsSync(to)) {
           const from = path.join(dir, "stages", def.name, def.workingCopy.from);
           if (!fs.existsSync(from)) throw new MfError("E_INTERNAL", `stage "${def.name}" did not write ${def.workingCopy.from}`, "this is a framework bug");
-          fs.copyFileSync(from, to);
+          fs.copyFileSync(from, `${to}.tmp`);
+          fs.renameSync(`${to}.tmp`, to);
           if (def.workingCopy.to === "scene.json") scene = loadRunScene();
         }
       }

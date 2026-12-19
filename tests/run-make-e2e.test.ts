@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readUsage } from "../src/agent/call.js";
 import { validateContract } from "../src/contracts/index.js";
 import { REPO_ROOT } from "../src/core/env-lock.js";
-import { auditGaps, beginRun, readAudit, resumeRun, runDir, type StageDef } from "../src/run/orchestrator.js";
-import { MAKE_STAGES } from "../src/run/make.js";
+import { auditGaps, beginRun, loadState, readAudit, resumeRun, runDir, type StageDef } from "../src/run/orchestrator.js";
+import { MAKE_STAGES, releaseFolderOf } from "../src/run/make.js";
 import { GOOD_BRIEF, GOOD_TEXT } from "./fixtures/agent/answers.js";
 
 /**
@@ -133,9 +133,27 @@ describe.skipIf(!ready)("mf run make end to end (AGE-6)", () => {
     const e = await resumeRun(id, TABLE).catch((x) => x);
     expect(e.code).toBe("E_GATE_FAILED");
     expect(e.message).toContain("LICENCE_NOT_IN_INVENTORY");
+    // The earlier pack.json is still on disk, but the pack is not done: no folder is shown.
+    expect(fs.existsSync(path.join(runDir(id), "stages", "pack", "pack.json"))).toBe(true);
+    expect(releaseFolderOf(runDir(id), loadState(id))).toBeNull();
 
     fs.writeFileSync(postFile, good);
     expect((await resumeRun(id, TABLE)).ran).toEqual(["pack"]);
     expect(runRows(id).length).toBe(2);
+    expect(releaseFolderOf(runDir(id), loadState(id))).toBe(path.join(channel, "releases", `2027-01-05_${id}`));
+  }, 180_000);
+
+  // T-010 review: without upload_slot in post.json, a rebuild keeps the earlier pack's slot, so the
+  // folder (named by the slot date) and its upload records stay the same.
+  it("a rebuild without upload_slot keeps the earlier slot and folder", async () => {
+    const postFile = path.join(runDir(id), "post.json");
+    const post = JSON.parse(fs.readFileSync(postFile, "utf-8"));
+    delete post.upload_slot;
+    fs.writeFileSync(postFile, JSON.stringify(post));
+    expect((await resumeRun(id, TABLE)).ran).toEqual(["pack"]);
+    const pack = JSON.parse(fs.readFileSync(path.join(runDir(id), "stages", "pack", "pack.json"), "utf-8"));
+    expect(pack.folder).toBe(path.join(channel, "releases", `2027-01-05_${id}`));
+    expect(pack.slot).toBe("2027-01-05 12:00");
+    expect(fs.readdirSync(path.join(channel, "releases"))).toEqual([`2027-01-05_${id}`]);
   }, 180_000);
 });

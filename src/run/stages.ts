@@ -190,12 +190,21 @@ export function channelFiles(o: RunOptions): { channel: string; register: string
 
 const shaOrNull = (file: string) => (fs.existsSync(file) ? fileSha256(file) : null);
 
+function readJsonOrNull(file: string): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf-8"));
+  } catch {
+    return null;
+  }
+}
+
 export const noveltyStage: SceneStageDef = {
   name: "novelty",
   deps: [],
   pauseAfter: "brief",
-  // The register is an input: a video registered later makes the gate run again (no model call).
-  inputs: (s, o) => ({ concept: s.concept ?? null, register_sha: shaOrNull(channelFiles(o).register) }),
+  // Only the concept: the register is not an input, else this Short's own register row (added by
+  // hand when it is scheduled) would make a later resume collide with itself.
+  inputs: (s) => ({ concept: s.concept ?? null }),
   async run(ctx) {
     const concept = ctx.scene.concept;
     if (!concept) throw new MfError("E_CONCEPT_MISSING", "scene.json has no \"concept\"", "add concept {mechanism, rule, outcome, look, sound, title_pattern} to the run's scene.json; tags: registry/concept-axes.json");
@@ -268,11 +277,17 @@ export const packStage: SceneStageDef = {
       fs.copyFileSync(rendered, video);
     }
     fs.writeFileSync(path.join(ctx.workDir, `${runId}_post.json`), JSON.stringify(packPost(post, duration), null, 2) + "\n");
+    // Without upload_slot the tool takes a slot from today's date, and the folder is named by its
+    // date: reuse the earlier pack's slot so a rebuild keeps the folder and its upload records.
+    const earlier = readJsonOrNull(path.join(ctx.runDir, "stages", "pack", "pack.json")) as { slot?: string; tz?: string } | null;
+    const keepSlot = !post.upload_slot && earlier?.slot ? ["--slot", earlier.slot, ...(earlier.tz ? ["--tz", earlier.tz] : [])] : [];
     // --force: the folder belongs to this run; a rebuild keeps its upload records.
-    const res = runReleaseTool(["pack", video, "--channel", make.channel, "--out", path.join(make.channel, "releases"), "--force"]);
+    const res = runReleaseTool(["pack", video, "--channel", make.channel, "--out", path.join(make.channel, "releases"), "--force", ...keepSlot]);
     if (!res.folder) throw new MfError("E_TOOL_FAILED", "the release tool did not name the release folder", "run `mf release pack` by hand to see what happened");
     const { files } = makePacks(res.folder, runLink(runId, undefined), { channelDir: make.channel, keep: false });
-    fs.writeFileSync(path.join(ctx.workDir, "pack.json"), JSON.stringify({ folder: res.folder, packs: files, ok: res.ok }, null, 2) + "\n");
+    const slot = (readJsonOrNull(path.join(res.folder, "release.json")) as { slot?: { local?: string; tz?: string } } | null)?.slot;
+    const slotText = slot?.local ? slot.local.slice(0, 16).replace("T", " ") : null;
+    fs.writeFileSync(path.join(ctx.workDir, "pack.json"), JSON.stringify({ folder: res.folder, packs: files, ok: res.ok, slot: slotText, tz: slot?.tz ?? null }, null, 2) + "\n");
     const e = firstError(res);
     if (e) throw new MfError("E_GATE_FAILED", `release pack blocked: ${e.code}: ${e.message}`, e.hint || `fix ${postFile}, then \`mf run resume ${runId}\``);
   },
