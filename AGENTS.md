@@ -187,19 +187,49 @@ scheduled. No model is used: the check is plain code.
 
 | File | What |
 |---|---|
-| `scene.json` | What to make (`scene` contract). Edit it and `mf run resume` to change the run |
-| `options.json` | Run options (`raw_only`) |
-| `state.json` | Stage table (`state` contract), written after every change |
-| `audit.jsonl` | Append-only: run start/end, stage start/end/skip, STOP. Every stage start has an end |
+| `scene.json` | What to make (`scene` contract). Edit it and `mf run resume` to change the run. In a make run the brief stage writes it |
+| `post.json` | Make runs only: the release text (export-pack `_post.json` form). Edit it and resume to change the pack |
+| `options.json` | Run options: `raw_only`; make runs also `make` {`type`, `idea`, `channel` (absolute), `slot`} |
+| `state.json` | Stage table (`state` contract), written after every change; `approvals.brief` is set by resume |
+| `audit.jsonl` | Append-only: run start/end, stage start/end/skip, pause, STOP. Every stage start has an end |
 | `stages/<name>/` | Each stage's outputs, with `log.txt` from its subprocess |
 
-Stages now: `seed_search` (`mfjs find`; skipped when the scene has a fixed `seed`) and
-`render` (`mfjs render` with the chosen seed, output `stages/render/short.mp4`). More stages
-join with their milestones (brief, qa, pack, ...).
+Two stage tables (`src/run/stages.ts`, `src/run/make.ts`):
+
+- `mf run start`: `seed_search` (`mfjs find`; skipped when the scene has a fixed `seed`) and
+  `render` (`mfjs render` with the chosen seed, output `stages/render/short.mp4`).
+- `mf run make` (`options.json` has `make`; resume picks this table by it):
+
+| Stage | Does | Writes |
+|---|---|---|
+| `brief` | Agent call (sonnet, no tools): idea + scene type + param ranges + concept vocabulary + the 10 newest register rows -> hook, beats, payoff, title idea, params, duration, concept | `prompt.txt`, `answer.json`, `scene.json` (seed search), `brief.md` |
+| `novelty` | Novelty gate on `scene.json` `concept` against the channel register; fail = exit 3 | `novelty.json` |
+| (pause) | Run stops here, exit 0, "PAUSED". Read `stages/brief/brief.md`, edit `scene.json` if needed, then `mf run resume <id>` | |
+| `seed_search`, `render` | As in `mf run start` | |
+| `qa` | qa v0 on the render (safe box from the channel's platforms file); advisory, never fails the stage | `qa.json` |
+| `release_text` | Agent call (haiku, no tools): brief.md + params -> titles, captions, hashtags, pinned comment. Code fills how-made line, `ai_used` false, `assets` (inventory fonts/samples/music in use), licence lines, slot, YouTube category and made-for-kids | `prompt.txt`, `answer.json`, `short_post.json` |
+| `pack` | Release tool `pack --force` into `<channel>/releases/` (post.json + cover times at the middle when missing), then pack.json per platform with run_id and qa_ref. A blocked platform = `E_GATE_FAILED`: fix `post.json`, resume | `pack.json` (folder, packs, ok), `<id>_post.json` |
+
+Make-run rules:
+
+- Working copies: when `brief` / `release_text` is done, its `scene.json` / `short_post.json` is
+  copied to the run folder (`scene.json` / `post.json`) only if that file is missing. Edits are kept;
+  delete the file to take the stage's answer again.
+- Agent stages (`brief`, `release_text`): their `inputs_hash` has the prompt version and model
+  instead of the code identity, so a code change does not repeat a model call. `release_text`
+  does not depend on the render, so a re-render does not repeat it either. Two agent calls per
+  Short; the review call comes later (AGE-9).
+- The pause is only in make runs; `mf run start` runs never pause. `--json` output carries
+  `paused` {`after`, `approval`} and, after the pack, `release_folder`.
+- Nothing is uploaded and the concept register is not written: add the register row by hand
+  when the Short is scheduled, upload by hand, then `mf release done`.
+
+All runs:
 
 - Skip rule: a stage is skipped when its `inputs_hash` is the same and its outputs are unchanged.
   The hash covers the scene fields the stage reads, the outputs of the stages it depends on,
-  and the code (git commit plus any uncommitted changes). So any code change runs stages again.
+  and the code (git commit plus any uncommitted changes). So any code change runs stages again
+  (agent stages excepted, see above).
 - STOP: a file named `STOP` in the studio folder (all runs) or in the run folder (one run)
   halts the run before the next stage, exit 4 (`E_STOPPED`). Delete it, then `mf run resume`.
 - Kill: on SIGTERM / SIGINT the running stage is killed and recorded as failed
@@ -342,6 +372,7 @@ no `--bare`. Pass file paths to agent calls, not file contents.
 | `src/qa/` | `mf qa check`: analysis and checks; `defects.ts` the defect-injection kit |
 | `scripts/` | Repo scripts (`qa-defects.ts`, ...) |
 | `src/agent/call.ts` | Agent-call wrapper and budget guard |
+| `src/run/` | Run orchestrator, stage tables (`stages.ts`), agent stages (`agent-stages.ts`), `mf run make` (`make.ts`) |
 | `src/core/` | errors, seed finder, pacing, config, env lock, telemetry, RNG, clock |
 | `src/contracts/` | zod contracts; `contracts/` holds the exported JSON Schemas |
 | `src/scene/registry.ts` | Plugin registry (scenes now) |
