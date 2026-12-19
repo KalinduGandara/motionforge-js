@@ -22,6 +22,18 @@ describe("contracts v0 (P-1)", () => {
     if (!res.ok) expect(res.errors[0]).toContain("unknown major version 1");
   });
 
+  // AGE-6: the release_text stage name is accepted (state 0.3.0), and older states still validate.
+  it("state: release_text stage accepted; 0.2.0 and 0.3.0 states validate; unknown stage refused", async () => {
+    const { STATE_VERSION } = await import("../src/contracts/state.js");
+    expect(STATE_VERSION).toBe("0.3.0");
+    const good = load("state.good.json");
+    const withText = { ...good, version: "0.3.0", stages: [...good.stages, { name: "release_text", status: "todo", outputs: [], attempts: 0 }] };
+    expect(validateContract("state", withText).ok).toBe(true);
+    expect(validateContract("state", { ...good, version: "0.2.0" }).ok).toBe(true);
+    const bad = { ...withText, stages: [...good.stages, { name: "release_txt", status: "todo", outputs: [], attempts: 0 }] };
+    expect(validateContract("state", bad).ok).toBe(false);
+  });
+
   it("a file of another contract is rejected by name", () => {
     const res = validateContract("pack", load("scene.good.json"));
     expect(res.ok).toBe(false);

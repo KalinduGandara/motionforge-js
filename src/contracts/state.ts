@@ -5,11 +5,14 @@ import { UsageFields } from "./usage.js";
 
 export const STAGES = [
   "idea", "brief", "novelty", "seed_search", "render", "post", "audio",
-  "export", "qa", "review", "thumb", "pack",
+  "export", "qa", "review", "thumb", "release_text", "pack",
 ] as const;
 
-/** state.json version the orchestrator writes (0.2.0 added stages[].outputs_hash; additive, so major 0 readers still work). */
-export const STATE_VERSION = "0.2.0";
+/**
+ * state.json version the orchestrator writes; each step is additive, so major 0 readers still work.
+ * 0.2.0 added stages[].outputs_hash; 0.3.0 added the stage name release_text (AGE-6).
+ */
+export const STATE_VERSION = "0.3.0";
 
 export const StageSchema = z.strictObject({
   name: z.enum(STAGES),

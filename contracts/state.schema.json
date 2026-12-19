@@ -55,6 +55,7 @@
               "qa",
               "review",
               "thumb",
+              "release_text",
               "pack"
             ]
           },

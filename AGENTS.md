@@ -155,12 +155,12 @@ Get the full schema with `mf contract describe <name> --json`; check a file with
 | `metrics` | Pacing numbers of one run (first event, longest quiet stretch, events/s, payoff) |
 | `qa` | Check results; the summary lists exactly the failed gating checks |
 | `pack` | Release pack for one platform (`0.2.0`: `title` null on TikTok/Instagram, where `description` is the caption; `imported_from`) |
-| `state` | Run state; a failed stage needs `{code, hint}` |
+| `state` | Run state; a failed stage needs `{code, hint}`; `0.3.0` adds the stage name `release_text` |
 | `usage` | One row per agent call attempt (`<studio>/stores/usage.jsonl`); version `0.2.0` adds `ok`, `error_code`, `attempt`, `cost_usd_est` |
 | `concept` | One row of a channel's concept register: id, scene, title, status, date, the 6 axis tags |
 | `read` | One day-3 or day-7 read of an uploaded YouTube Short (`<channel>/analytics/reads.jsonl`): video id, release, day, read time, age, views, % viewed, view duration, viewed vs swiped, likes, comments, shares, subscribers |
 
-Rules: every file carries `schema` and `version` (now `0.1.0`; `state`, `usage`, `pack` `0.2.0`); only major 0 is accepted;
+Rules: every file carries `schema` and `version` (now `0.1.0`; `usage`, `pack` `0.2.0`; `state` `0.3.0`); only major 0 is accepted;
 objects are strict (unknown keys fail); keys are snake_case. Gap: the cross-field rules
 (one of seed / seed_search, sorted events, qa summary) are checked by zod only; the exported
 JSON Schema does not carry them.
